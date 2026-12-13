@@ -1,0 +1,303 @@
+{
+  "customer": {
+    "customer_name": "Demo Customer",
+    "project_name": "RHYTHM II (NRD-29)",
+    "building_name": "Rhythm II",
+    "unit_name": "43",
+    "booking_date": "12 Jun 2025"
+  },
+  "booking_amount_breakup": [
+    {
+      "particular": "Agreement Value",
+      "amount": 32264051
+    },
+    {
+      "particular": "GST on Agreement Value",
+      "amount": 2323011.64
+    },
+    {
+      "particular": "Business Support Services",
+      "amount": 1500
+    },
+    {
+      "particular": "GST on Business Support Services",
+      "amount": 270
+    },
+    {
+      "particular": "Club Membership",
+      "amount": 200000
+    },
+    {
+      "particular": "GST on Club Membership",
+      "amount": 36000
+    },
+    {
+      "particular": "For Formation and registration of the Bungalow Owners Co-operative Society.",
+      "amount": 5000
+    },
+    {
+      "particular": "For share money, application entrance fee of the Bungalow Owners Co- operative Society.",
+      "amount": 600
+    },
+    {
+      "particular": "Infrastructure Cost",
+      "amount": 200000
+    },
+    {
+      "particular": "GST on Infrastructure Cost",
+      "amount": 36000
+    },
+    {
+      "particular": "One Time Maintenance",
+      "amount": 400000
+    },
+    {
+      "particular": "GST on One Time Maintenance",
+      "amount": 72000
+    },
+    {
+      "particular": "Registration Charges",
+      "amount": 30000
+    },
+    {
+      "particular": "Stamp-duty",
+      "amount": 1451900
+    }
+  ],
+  "payment_schedules": [
+    {
+      "entry_type": "installment",
+      "description": "Agreement Value",
+      "amount": 9033934,
+      "gst": 650443.24,
+      "schedule_date": "12 Jun 2026",
+      "due_date": "",
+      "demand_date": "",
+      "milestone": "Booking/Application",
+      "percentage": 28
+    },
+    {
+      "entry_type": "installment",
+      "description": "Agreement Value",
+      "amount": 4516967,
+      "gst": 325221.62,
+      "schedule_date": "12 Jun 2026",
+      "due_date": "",
+      "demand_date": "",
+      "milestone": "Before execution of agreement",
+      "percentage": 14
+    },
+    {
+      "entry_type": "installment",
+      "description": "Agreement Value",
+      "amount": 9033934,
+      "gst": 650443.24,
+      "schedule_date": "12 Jun 2026",
+      "due_date": "",
+      "demand_date": "",
+      "milestone": "After execution of agreement",
+      "percentage": 28
+    },
+    {
+      "entry_type": "installment",
+      "description": "Agreement Value",
+      "amount": 2581124,
+      "gst": 185840.92,
+      "schedule_date": "",
+      "due_date": "",
+      "demand_date": "",
+      "milestone": "On completion of picket fence/Gate of the said plot",
+      "percentage": 8
+    },
+    {
+      "entry_type": "installment",
+      "description": "Agreement Value",
+      "amount": 2581124,
+      "gst": 185840.92,
+      "schedule_date": "",
+      "due_date": "",
+      "demand_date": "",
+      "milestone": "On completion of water/drainage connection of the said plot",
+      "percentage": 8
+    },
+    {
+      "entry_type": "installment",
+      "description": "Agreement Value",
+      "amount": 4516968,
+      "gst": 325221.7,
+      "schedule_date": "",
+      "due_date": "",
+      "demand_date": "",
+      "milestone": "Against and at the time of handing over possession of the plot",
+      "percentage": 14
+    },
+    {
+      "entry_type": "charge",
+      "description": "Stamp-duty",
+      "amount": 1451900,
+      "gst": 0,
+      "schedule_date": "27 Jan 2023",
+      "due_date": "",
+      "demand_date": ""
+    },
+    {
+      "entry_type": "charge",
+      "description": "Registration Charges",
+      "amount": 30000,
+      "gst": 0,
+      "schedule_date": "27 Jan 2023",
+      "due_date": "",
+      "demand_date": ""
+    },
+    {
+      "entry_type": "charge",
+      "description": "One Time Maintenance",
+      "amount": 400000,
+      "gst": 72000,
+      "schedule_date": "27 Jan 2023",
+      "due_date": "",
+      "demand_date": ""
+    },
+    {
+      "entry_type": "charge",
+      "description": "Bank Charges",
+      "amount": 0,
+      "gst": 0,
+      "schedule_date": "27 Jan 2023",
+      "due_date": "",
+      "demand_date": ""
+    },
+    {
+      "entry_type": "charge",
+      "description": "Business Support Services",
+      "amount": 1500,
+      "gst": 270,
+      "schedule_date": "22 Jul 2026",
+      "due_date": "",
+      "demand_date": ""
+    },
+    {
+      "entry_type": "charge",
+      "description": "Infrastructure Cost",
+      "amount": 200000,
+      "gst": 36000,
+      "schedule_date": "",
+      "due_date": "",
+      "demand_date": ""
+    },
+    {
+      "entry_type": "charge",
+      "description": "For share money, application entrance fee of the Bungalow Owners Co- operative Society.",
+      "amount": 600,
+      "gst": 0,
+      "schedule_date": "27 Jan 2023",
+      "due_date": "",
+      "demand_date": ""
+    },
+    {
+      "entry_type": "charge",
+      "description": "For Formation and registration of the Bungalow Owners Co-operative Society.",
+      "amount": 5000,
+      "gst": 0,
+      "schedule_date": "27 Jan 2023",
+      "due_date": "",
+      "demand_date": ""
+    },
+    {
+      "entry_type": "charge",
+      "description": "Club Membership",
+      "amount": 200000,
+      "gst": 36000,
+      "schedule_date": "28 Jul 2026",
+      "due_date": "",
+      "demand_date": ""
+    }
+  ],
+  "demands": [
+    {
+      "sample_data": true,
+      "demand_number": "1",
+      "ref_no": "900001",
+      "demand_date": "15 Jul 2026",
+      "milestone": "After execution of agreement",
+      "agreement_date": "14 Jul 2026",
+      "unit_type": "Plot",
+      "particulars": "Plot Installment - After execution of agreement (SAC Code - 995414)",
+      "basic_cost": 9033934,
+      "cgst_rate": 3.6,
+      "sgst_rate": 3.6,
+      "cgst_amount": 325221.62,
+      "sgst_amount": 325221.62,
+      "part_payment": 0,
+      "previous_balance_unit": 0,
+      "previous_balance_tax": 0,
+      "payee_name": "NANDED CITY DEVELOPMENT & CONSTRUCTION CO LTD - PROJECT RHYTHM II",
+      "bank_account": {
+        "account_number": "000000000000 (SAMPLE)",
+        "ifsc_code": "SAMP0000000",
+        "account_type": "CURRENT",
+        "bank_name_branch": "SAMPLE BANK LTD, PUNE BRANCH",
+        "beneficiary_name": "NANDED CITY DEVELOPMENT & CONSTRUCTION CO LTD PROJECT RHYTHM II"
+      }
+    }
+  ],
+  "receipts": [
+    {
+      "receipt_number": "317745",
+      "receipt_date": "12 Jun 2026",
+      "payment_mode": "Cheque",
+      "bank_name": "ICICI Bank",
+      "amount": 11392946,
+      "narration": "Advance"
+    },
+    {
+      "receipt_number": "318817",
+      "receipt_date": "17 Jul 2026",
+      "payment_mode": "Cheque",
+      "bank_name": "ICICI Bank",
+      "amount": 11787738,
+      "narration": "Part Payment"
+    },
+    {
+      "receipt_number": "318875",
+      "receipt_date": "17 Jul 2026",
+      "payment_mode": "",
+      "bank_name": "TDS ADJ",
+      "amount": 326641,
+      "narration": "TDS ADJ- Part After Exeution of Agreement"
+    },
+    {
+      "receipt_number": "318900",
+      "receipt_date": "20 Jul 2026",
+      "payment_mode": "NEFT",
+      "bank_name": "eSBTR",
+      "amount": 1481900,
+      "narration": "Stamp Duty & Registration Charges Received"
+    },
+    {
+      "receipt_number": "318901",
+      "receipt_date": "20 Jul 2026",
+      "payment_mode": "Cheque",
+      "bank_name": "ICICI Bank",
+      "amount": 11787738,
+      "narration": "Received till possession Handing Over, OTM & Infra Cost"
+    },
+    {
+      "receipt_number": "318984",
+      "receipt_date": "22 Jul 2026",
+      "payment_mode": "Cheque",
+      "bank_name": "ICICI Bank",
+      "amount": 1770,
+      "narration": "Business Support Services"
+    }
+  ],
+  "customer_documents": [],
+  "maintenance_records": [],
+  "support_tickets": [],
+  "data_notes": [
+    "Sanitized single-customer demonstration record. Customer name, login credentials, contact details, cheque numbers and internal identifiers have been removed.",
+    "Payment schedule dates are populated inconsistently in the source record. Due Date and Demand Date fields are blank, so no confirmed due date is available.",
+    "Receipt totals are the sum of receipt records only and are not a reconciled outstanding balance.",
+    "The demand note in 'demands' is SAMPLE (dummy) data added to demonstrate the demand-note PDF. Its amounts follow the 'After execution of agreement' schedule entry; its dates, reference number and bank details are placeholders. Replace it with the actual demand data when available."
+  ]
+}
