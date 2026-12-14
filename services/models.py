@@ -40,10 +40,12 @@ class CustomerInfo(_Base):
     customer_name: str = "Demo Customer"
     project_name: Optional[str] = None
     building_name: Optional[str] = None
+    wing_name: Optional[str] = None
+    floor_name: Optional[str] = None
     unit_name: Optional[str] = Field(default=None, validation_alias=AliasChoices("unit_name", "unit", "unit_no"))
     booking_date: Optional[str] = None
 
-    @field_validator("project_name", "building_name", "unit_name", "booking_date", mode="before")
+    @field_validator("project_name", "building_name", "wing_name", "floor_name", "unit_name", "booking_date", mode="before")
     @classmethod
     def _strip(cls, v: Any) -> Optional[str]:
         return _blank_to_none(v)
@@ -107,6 +109,7 @@ class Receipt(_Base):
     narration: Optional[str] = Field(default=None, validation_alias=AliasChoices("narration", "remarks"))
     transfer_date: Optional[str] = None
     utr_number: Optional[str] = Field(default=None, validation_alias=AliasChoices("utr_number", "utr_no", "utr"))
+    tds_amount: Optional[Decimal] = None
 
     @field_validator("amount", mode="before")
     @classmethod
@@ -115,6 +118,11 @@ class Receipt(_Base):
         if result is None:
             raise ValueError("amount is required")
         return result
+
+    @field_validator("tds_amount", mode="before")
+    @classmethod
+    def _tds(cls, v: Any) -> Optional[Decimal]:
+        return _to_decimal(v)
 
     @field_validator(
         "receipt_number", "receipt_date", "payment_mode", "bank_name", "narration", "transfer_date", "utr_number",
@@ -177,6 +185,8 @@ class Demand(_Base):
     interest_clause: Optional[str] = "5.1"
     enclosure: Optional[str] = "Architect Certificate"
     sample_data: bool = False  # dummy entry for demonstration; the PDF is watermarked "SAMPLE"
+    demonstration_copy: bool = False  # generated from record data (no official file); the PDF says so
+    due_date: Optional[str] = None
 
     @field_validator(
         "basic_cost", "land_value_deduction", "taxable_value", "cgst_rate", "sgst_rate", "cgst_amount",
@@ -189,7 +199,7 @@ class Demand(_Base):
 
     @field_validator(
         "demand_number", "ref_no", "demand_date", "milestone", "agreement_date", "unit_label", "project_label",
-        "particulars", "payee_name", "interest_clause", "enclosure", mode="before",
+        "particulars", "payee_name", "interest_clause", "enclosure", "due_date", mode="before",
     )
     @classmethod
     def _strip(cls, v: Any) -> Optional[str]:

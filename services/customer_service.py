@@ -8,8 +8,9 @@ from __future__ import annotations
 
 import json
 import re
+from contextvars import ContextVar
 from functools import lru_cache
-from typing import Any
+from typing import Any, Optional
 
 from config import settings
 from services.formatting import format_date
@@ -38,8 +39,28 @@ def sanitize(value: Any) -> Any:
     return value
 
 
-@lru_cache(maxsize=1)
+# The record of the customer signed in on the current request. Set by the session dependency
+# (security/session.py) so that every service below answers for that customer only.
+_current: ContextVar[Optional[CustomerRecord]] = ContextVar("current_customer_record", default=None)
+
+
+def use_record(record: CustomerRecord):
+    """Make `record` the current customer's record for this request/context. Returns a reset token."""
+    return _current.set(record)
+
+
+def reset_record(token) -> None:
+    _current.reset(token)
+
+
 def load_record() -> CustomerRecord:
+    """The signed-in customer's record; outside a request (scripts, offline tests) the bundled demo file."""
+    current = _current.get()
+    return current if current is not None else load_demo_record()
+
+
+@lru_cache(maxsize=1)
+def load_demo_record() -> CustomerRecord:
     with open(settings.data_file, encoding="utf-8") as fh:
         raw = json.load(fh)
     clean = sanitize(raw)
@@ -55,6 +76,7 @@ def get_customer_details(lang: str = "en") -> dict[str, Any]:
         "customer_name": c.customer_name,
         "project_name": c.project_name,
         "building_name": c.building_name,
+        "floor_name": c.floor_name,
         "unit_name": c.unit_name,
         "booking_date": format_date(c.booking_date, lang),
         "booking_date_raw": c.booking_date,

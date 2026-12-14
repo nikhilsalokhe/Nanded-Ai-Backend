@@ -32,7 +32,7 @@ def receipt_pdf(number: str) -> Optional[tuple[str, bytes]]:
     receipt = get_receipt(number)
     if receipt is None:
         return None
-    return f"Receipt-{_safe(receipt.receipt_number)}.pdf", render_receipt_pdf(receipt, load_record().customer)
+    return f"Receipt_{_safe(receipt.receipt_number)}.pdf", render_receipt_pdf(receipt, load_record().customer)
 
 
 def receipt_download(r: Receipt, lang: str) -> dict[str, Any]:
@@ -42,8 +42,9 @@ def receipt_download(r: Receipt, lang: str) -> dict[str, Any]:
         "date": format_date(r.receipt_date, lang),
         "amount_display": format_inr(r.amount),
         "description": r.narration,
-        "url": f"/api/documents/receipts/{r.receipt_number}.pdf",
-        "filename": f"Receipt-{_safe(r.receipt_number)}.pdf",
+        "url": f"/api/receipts/{_safe(r.receipt_number)}/download",
+        "filename": f"Receipt_{_safe(r.receipt_number)}.pdf",
+        "demonstration_copy": True,
     }
 
 
@@ -77,7 +78,7 @@ def demand_pdf(key: str) -> Optional[tuple[str, bytes]]:
     if demand is None:
         return None
     pdf = render_demand_pdf(demand, load_record().customer)
-    return f"Demand-Note-{_safe(key)}.pdf", pdf
+    return f"Demand_Note_{_safe(key)}.pdf", pdf
 
 
 def demand_download(d: Demand, index: int, lang: str) -> dict[str, Any]:
@@ -89,6 +90,8 @@ def demand_download(d: Demand, index: int, lang: str) -> dict[str, Any]:
         "date": format_date(d.demand_date, lang),
         "amount_display": format_inr(demand_figures(d)["total_payable"]),
         "description": d.milestone,
-        "url": f"/api/documents/demands/{key}.pdf",
-        "filename": f"Demand-Note-{key}.pdf",
+        "url": f"/api/demands/{key}/download",
+        "filename": f"Demand_Note_{key}.pdf",
+        "demonstration_copy": d.demonstration_copy,
+        "sample": d.sample_data,
     }

@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import io
 from datetime import date
+from functools import lru_cache
+from pathlib import Path
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Optional
 
@@ -17,7 +19,7 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.pdfgen.canvas import Canvas
-from reportlab.lib.utils import simpleSplit
+from reportlab.lib.utils import ImageReader, simpleSplit
 from reportlab.platypus import Paragraph
 from xml.sax.saxutils import escape
 
@@ -26,6 +28,13 @@ from services.models import CustomerInfo, Demand, Receipt
 
 COMPANY_NAME = "Nanded City Development And Construction Company Ltd."
 PAGE_W, PAGE_H = A4
+# Company logo (rendered from the frontend's nanded-city-logo.svg, transparent background).
+LOGO_PATH = Path(__file__).resolve().parent.parent / "assets" / "nanded_city_logo.png"
+
+
+@lru_cache(maxsize=1)
+def _logo() -> Optional[ImageReader]:
+    return ImageReader(str(LOGO_PATH)) if LOGO_PATH.is_file() else None
 
 # --- formatting helpers ----------------------------------------------------------
 
@@ -241,12 +250,16 @@ def render_demand_pdf(d: Demand, customer: CustomerInfo, customer_address: Optio
     IL, IAMT = 71.0, 466.0  # inner box left edge, inner amount right edge
     inner_top = max(row_bottom + 4, hdr + 30)
     iy = inner_top + 9.5
-    if f["land"] is not None:
+    has_tax_breakup = f["land"] is not None or f["cgst"] is not None or f["sgst"] is not None
+    if not has_tax_breakup:  # the record gives only a GST amount: no taxable-value box
+        inner_top = iy = inner_bottom = max(row_bottom + 4, hdr + 22) - 3.5
+    if has_tax_breakup and f["land"] is not None:
         note_bottom = _para(c, escape(d.land_value_note), IL + 7, iy - 7.3, 245, _CELL)
         _text(c, IAMT, iy, _money(f["land"]), right=True)
         iy = note_bottom + 9.5
-    _text(c, IL + 7, iy, "Taxable Value For GST")
-    _text(c, IAMT, iy, _money(f["taxable"]), right=True)
+    if has_tax_breakup:
+        _text(c, IL + 7, iy, "Taxable Value For GST")
+        _text(c, IAMT, iy, _money(f["taxable"]), right=True)
     if f["cgst"] is not None:
         iy += 15
         _text(c, IL + 7, iy, f"Add - CGST @ {_rate(d.cgst_rate)} %".replace("@  %", "@"))
@@ -255,10 +268,11 @@ def render_demand_pdf(d: Demand, customer: CustomerInfo, customer_address: Optio
         iy += 12.3
         _text(c, IL + 7, iy, f"Add - SGST @ {_rate(d.sgst_rate)} %".replace("@  %", "@"))
         _text(c, IAMT, iy, _money(f["sgst"]), right=True)
-    inner_bottom = iy + 3.5
-    _hline(c, IL, COL, inner_top)
-    _vline(c, IL, inner_top, inner_bottom)
-    _hline(c, IL, COL, inner_bottom)
+    if has_tax_breakup:
+        inner_bottom = iy + 3.5
+        _hline(c, IL, COL, inner_top)
+        _vline(c, IL, inner_top, inner_bottom)
+        _hline(c, IL, COL, inner_bottom)
 
     y = inner_bottom + 12.5
     _text(c, IL + 7, y, "Tax Amount : GST")
@@ -266,17 +280,22 @@ def render_demand_pdf(d: Demand, customer: CustomerInfo, customer_address: Optio
     y += 17
     _text(c, L, y, "Total Amount After Tax", "Helvetica-Bold")
     _text(c, TR - 6, y, _money(f["total_after_tax"]), "Helvetica-Bold", right=True)
-    y += 11
-    _text(c, IL + 4, y, "Less: Part Payment")
-    _text(c, TR - 6, y, _money(f["part_payment"]), right=True)
+    if d.part_payment is not None:
+        y += 11
+        _text(c, IL + 4, y, "Less: Part Payment")
+        _text(c, TR - 6, y, _money(f["part_payment"]), right=True)
     y += 5
     _hline(c, TL, TR, y)
-    y += 25
+    y += 25 if d.part_payment is not None else 15
     for label, key in (
         ("Current Due", "current_due"),
         (f"Previous Balance ({d.unit_type})", "prev_unit"),
         ("Previous Balance (Service Tax / VAT / GST)", "prev_tax"),
     ):
+        if key == "prev_unit" and d.previous_balance_unit is None:
+            continue
+        if key == "prev_tax" and d.previous_balance_tax is None:
+            continue
         _text(c, L, y, label, "Helvetica-Bold")
         _text(c, TR - 6, y, _money(f[key]), right=True)
         y += 13.8
@@ -324,9 +343,12 @@ def render_demand_pdf(d: Demand, customer: CustomerInfo, customer_address: Optio
     days = d.payment_within_days
     days_words = _DAYS_WORDS.get(days, str(days))
     from_date = _date(d.demand_date, "%d/%m/%Y")
+    due = _date(d.due_date, "%d/%m/%Y")
+    deadline = (f"in any case on or before {due}." if due
+                else f"in any case within {days_words} days{f' from {from_date}' if from_date else ''}.")
     closing = (
         "We once again solicit your co-operation by asking for making immediate payment of the above amount, "
-        f"in any case within {days_words} days{f' from {from_date}' if from_date else ''}."
+        f"{deadline}"
         "Any further delay will attract <b>delayed payments interest as agreed upon in the above said agreement"
         + (f" as per clause no. {escape(d.interest_clause)}" if d.interest_clause else "")
         + "</b>"
@@ -342,24 +364,27 @@ def render_demand_pdf(d: Demand, customer: CustomerInfo, customer_address: Optio
         _text(c, L, y, f"Encl: {d.enclosure}", size=6)
 
     if d.sample_data:
-        _sample_watermark(c)
+        _watermark(c, "SAMPLE", "SAMPLE DATA - for demonstration only. Not a valid demand note.")
+    elif d.demonstration_copy:
+        _watermark(c, "DEMONSTRATION COPY", "DEMONSTRATION COPY - generated from your account records. "
+                   "Not an official demand letter; contact the CRM office for the original.", size=58)
     c.showPage()
     c.save()
     return buf.getvalue()
 
 
-def _sample_watermark(c: Canvas) -> None:
+def _watermark(c: Canvas, mark: str, footer: str, size: float = 96) -> None:
     c.saveState()
     c.setFillColor(HexColor("#c0392b"))
     c.setFillAlpha(0.12)
-    c.setFont("Helvetica-Bold", 96)
+    c.setFont("Helvetica-Bold", size)
     c.translate(PAGE_W / 2, PAGE_H / 2)
     c.rotate(35)
-    c.drawCentredString(0, -30, "SAMPLE")
+    c.drawCentredString(0, -30, mark)
     c.restoreState()
     c.setFillColor(HexColor("#c0392b"))
     c.setFont("Helvetica-Bold", 7.5)
-    c.drawCentredString(PAGE_W / 2, 22, "SAMPLE DATA - for demonstration only. Not a valid demand note.")
+    c.drawCentredString(PAGE_W / 2, 22, footer)
     c.setFillColor(black)
 
 
@@ -408,6 +433,14 @@ def render_receipt_pdf(r: Receipt, customer: CustomerInfo) -> bytes:
 
     card_l, card_r, card_top = 74.4, 521.5, 58.0
     x, text_r = 150.0, 515.5
+
+    # Company logo, centred in the empty band at the top of the card (above the demonstration label).
+    logo = _logo()
+    if logo:
+        iw, ih = logo.getSize()
+        w = 250.0
+        h = w * ih / iw
+        c.drawImage(logo, (PAGE_W - w) / 2, PAGE_H - 179.0 - h / 2, w, h, mask="auto")
 
     # Letter-spaced title, spread over the same width as on the original.
     title, size = "PAYMENT RECEIPT", 15.5
@@ -461,11 +494,22 @@ def render_receipt_pdf(r: Receipt, customer: CustomerInfo) -> bytes:
             c.drawString(x, PAGE_H - last, part)
         return last
 
-    transfer = r.transfer_date or r.receipt_date
-    lines(583.8, f"Transfer Date : {_date(transfer, '%d %b %Y') or '—'}")
-    last = lines(612.3, f"UTR No : {r.utr_number or r.bank_name or '—'}")
+    # Only lines the record supports: no substitutes for missing values.
+    details = []
+    if r.transfer_date:
+        details.append(f"Transfer Date : {_date(r.transfer_date, '%d %b %Y')}")
+    if r.utr_number:
+        details.append(f"UTR No : {r.utr_number}")
+    elif r.bank_name:
+        details.append(f"Bank : {r.bank_name}")
+    if r.tds_amount:
+        details.append(f"TDS Amount : {_receipt_amount(r.tds_amount)}")
+    last, baseline = 555.3, 583.8
+    for text in details:
+        last = lines(baseline, text)
+        baseline = last + 28.5
     if r.narration:
-        last = lines(633.6, f"Narration : {r.narration}")
+        last = lines(last + 21.3 if details else baseline, f"Narration : {r.narration}")
 
     rule = last + 8.5
     c.setStrokeColor(_GREY_LINE)
@@ -481,11 +525,21 @@ def render_receipt_pdf(r: Receipt, customer: CustomerInfo) -> bytes:
         last = baseline + i * leading
         c.drawString(113.2, PAGE_H - last, part)
 
-    # Card outline. The empty band above the title is kept as on the original receipt.
+    # Card outline (the logo sits in the band above the title).
     card_bottom = last + 50
     c.setStrokeColor(_CARD_LINE)
     c.setLineWidth(1)
     c.roundRect(card_l, PAGE_H - card_bottom, card_r - card_l, card_bottom - card_top, 29, stroke=1, fill=0)
+
+    # Generated from the receipt record (no official file is stored), so it is labelled as such.
+    c.setFillColor(HexColor("#c0392b"))
+    c.setFont("Helvetica-Bold", 11)
+    c.drawCentredString(PAGE_W / 2, PAGE_H - 318, "DEMONSTRATION COPY")
+    c.setFont("Helvetica", 7.5)
+    c.drawCentredString(PAGE_W / 2, PAGE_H - 331, "Generated from your account records. Not an official tax receipt.")
+    c.drawCentredString(PAGE_W / 2, PAGE_H - card_bottom - 18,
+                        "DEMONSTRATION COPY - contact the CRM office for the official receipt.")
+    c.setFillColor(black)
 
     c.showPage()
     c.save()

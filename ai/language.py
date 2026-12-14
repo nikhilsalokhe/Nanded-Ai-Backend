@@ -14,12 +14,12 @@ _LATIN_WORD = re.compile(r"[a-zA-Z]{2,}")
 _MR_DEVA = (
     "आहे", "आहेत", "माझा", "माझी", "माझे", "माझ्या", "तुमच्या", "तुमचा", "तुमची", "दाखवा", "द्या", "सांगा",
     "किती", "कधी", "काय", "मध्ये", "नाही", "पावती", "पावत्या", "हप्ता", "हप्ते", "माहिती", "आणि", "कोणता",
-    "कोणत्या", "मला", "भरले", "शिल्लक", "थकबाकी", "दस्तऐवज", "कागदपत्र", "तक्रार", "ळ", "ऱ्", "चा ", "ची ", "चे ",
+    "कोणत्या", "मला", "करा", "पहा", "पाठवा", "उघडा", "भरले", "शिल्लक", "थकबाकी", "दस्तऐवज", "कागदपत्र", "तक्रार", "ळ", "ऱ्", "चा ", "ची ", "चे ",
 )
 _HI_DEVA = (
     "है", "हैं", "मेरा", "मेरी", "मेरे", "मुझे", "आपके", "आपका", "आपकी", "दिखाइए", "दिखाओ", "दीजिए", "बताइए",
     "बताओ", "कितने", "कितनी", "कितना", "कब", "क्या", "में", "नहीं", "रसीद", "किस्त", "जानकारी", "और",
-    "कौन", "कौनसा", "भुगतान", "बकाया", "दस्तावेज", "दस्तावेज़", "शिकायत", "का ", "की ", "के ",
+    "कौन", "कौनसा", "करो", "करें", "कीजिए", "भेजो", "भेजिए", "खोलो", "खोलिए", "भुगतान", "बकाया", "दस्तावेज", "दस्तावेज़", "शिकायत", "का ", "की ", "के ",
 )
 
 # Romanized marker words (whole words only).
@@ -46,6 +46,7 @@ _SHARED = {"nahi", "baki"}
 class DetectedLanguage:
     code: str | None  # "mr" | "hi" | "en" | None when there is no linguistic signal
     romanized: bool = False
+    ambiguous: bool = False  # Devanagari text with no clear Marathi/Hindi marker
 
 
 def detect_language(text: str) -> DetectedLanguage:
@@ -64,7 +65,9 @@ def detect_language(text: str) -> DetectedLanguage:
         if hi > mr:
             return DetectedLanguage("hi")
         # Tie: Marathi-specific letters decide, otherwise Hindi (the more common default).
-        return DetectedLanguage("mr" if ("ळ" in text or "ऱ" in text) else "hi")
+        if "ळ" in text or "ऱ" in text:
+            return DetectedLanguage("mr")
+        return DetectedLanguage("hi", ambiguous=True)
 
     if not latin_words:
         return DetectedLanguage(None)
@@ -89,8 +92,10 @@ def resolve_language(text: str, selected: str, previous: str | None) -> Detected
     detected = detect_language(text)
     if selected in SUPPORTED:
         return DetectedLanguage(selected, romanized=detected.romanized and detected.code == selected)
+    if detected.ambiguous and previous in ("mr", "hi"):
+        return DetectedLanguage(previous)  # a short Devanagari follow-up continues the conversation's language
     if detected.code:
-        return detected
+        return DetectedLanguage(detected.code, detected.romanized)
     if previous in SUPPORTED:
         return DetectedLanguage(previous)
     return DetectedLanguage("en")

@@ -1,4 +1,4 @@
-"""Deterministic, verified answers built directly from the demo record.
+"""Deterministic, verified answers built directly from your account record.
 
 Each builder returns (answer_text, blocks). Blocks are structured data the
 frontend renders as cards/tables. Texts exist in English, Marathi and Hindi.
@@ -52,9 +52,9 @@ def breakup_answer(lang: str) -> Answer:
     if not b["count"]:
         return _t(
             lang,
-            "No booking amount breakup was included in the demonstration record.",
-            "डेमो रेकॉर्डमध्ये बुकिंग रकमेचा तपशील समाविष्ट केलेला नाही.",
-            "डेमो रिकॉर्ड में बुकिंग राशि का ब्रेकअप शामिल नहीं है।",
+            "No booking amount breakup was included in your account record.",
+            "तुमच्या रेकॉर्डमध्ये बुकिंग रकमेचा तपशील समाविष्ट केलेला नाही.",
+            "आपके रिकॉर्ड में बुकिंग राशि का ब्रेकअप शामिल नहीं है।",
         ), []
     text = _t(
         lang,
@@ -76,20 +76,20 @@ def schedule_answer(lang: str) -> Answer:
     if not s["count"]:
         return _t(
             lang,
-            "No payment schedule entries are included in the demonstration record yet.",
-            "डेमो रेकॉर्डमध्ये अद्याप पेमेंट शेड्यूलच्या नोंदी समाविष्ट केलेल्या नाहीत.",
-            "डेमो रिकॉर्ड में अभी पेमेंट शेड्यूल की कोई प्रविष्टि शामिल नहीं है।",
-        ), [_notice(_t(lang, "Payment schedule data is not available in this demo record.",
-                        "या डेमो रेकॉर्डमध्ये पेमेंट शेड्यूलची माहिती उपलब्ध नाही.",
-                        "इस डेमो रिकॉर्ड में पेमेंट शेड्यूल की जानकारी उपलब्ध नहीं है।"))]
+            "No payment schedule entries are included in your account record yet.",
+            "तुमच्या रेकॉर्डमध्ये अद्याप पेमेंट शेड्यूलच्या नोंदी समाविष्ट केलेल्या नाहीत.",
+            "आपके रिकॉर्ड में अभी पेमेंट शेड्यूल की कोई प्रविष्टि शामिल नहीं है।",
+        ), [_notice(_t(lang, "Payment schedule data is not available in your account record.",
+                        "तुमच्या रेकॉर्डमध्ये पेमेंट शेड्यूलची माहिती उपलब्ध नाही.",
+                        "आपके रिकॉर्ड में पेमेंट शेड्यूल की जानकारी उपलब्ध नहीं है।"))]
     due_note = (
         ""
         if s["has_confirmed_due_dates"]
         else _t(
             lang,
             " However, confirmed due dates are not available in the supplied demonstration data.",
-            " मात्र, दिलेल्या डेमो माहितीमध्ये निश्चित देय तारखा उपलब्ध नाहीत.",
-            " हालांकि, दिए गए डेमो डेटा में पुष्टि की गई देय तिथियां उपलब्ध नहीं हैं।",
+            " मात्र, तुमच्या रेकॉर्डमध्ये निश्चित देय तारखा उपलब्ध नाहीत.",
+            " हालांकि, आपके रिकॉर्ड में पुष्टि की गई देय तिथियां उपलब्ध नहीं हैं।",
         )
     )
     text = _t(
@@ -108,20 +108,20 @@ def next_due_answer(lang: str) -> Answer:
     dates = payment_service.get_confirmed_due_dates()
     text = _t(
         lang,
-        "The confirmed due date is not available in the supplied demonstration record.",
-        "निश्चित देय तारीख दिलेल्या डेमो रेकॉर्डमध्ये उपलब्ध नाही.",
-        "पुष्टि की गई देय तिथि दिए गए डेमो रिकॉर्ड में उपलब्ध नहीं है।",
+        "The confirmed due date is not available in your account record.",
+        "निश्चित देय तारीख तुमच्या रेकॉर्डमध्ये उपलब्ध नाही.",
+        "पुष्टि की गई देय तिथि आपके रिकॉर्ड में उपलब्ध नहीं है।",
     ) + " " + OFFICIAL_STATEMENT[lang]
     if dates:
         # Due dates exist in the record, but without ledger data we still never claim which is "next" or overdue.
         text = _t(
             lang,
             "Your record lists due dates on some schedule entries (shown in your payment schedule), but "
-            "payment status cannot be confirmed from this demonstration record.",
+            "payment status cannot be confirmed from your account record.",
             "तुमच्या रेकॉर्डमधील काही नोंदींवर देय तारखा आहेत (पेमेंट शेड्यूलमध्ये दाखवल्या आहेत), पण "
-            "पेमेंटची स्थिती या डेमो रेकॉर्डवरून निश्चित करता येत नाही.",
+            "पेमेंटची स्थिती तुमच्या रेकॉर्डवरून निश्चित करता येत नाही.",
             "आपके रिकॉर्ड की कुछ प्रविष्टियों में देय तिथियां हैं (पेमेंट शेड्यूल में दिखाई गई हैं), लेकिन "
-            "भुगतान की स्थिति इस डेमो रिकॉर्ड से पुष्टि नहीं की जा सकती।",
+            "भुगतान की स्थिति आपके रिकॉर्ड से पुष्टि नहीं की जा सकती।",
         ) + " " + OFFICIAL_STATEMENT[lang]
     return text, [_notice(text)]
 
@@ -137,11 +137,11 @@ def balance_answer(lang: str) -> Answer:
     overpaid = o["difference"] < 0
     caveat = _t(
         lang,
-        "This is an indicative calculation from the demo record, not a reconciled ledger balance — receipt "
+        "This is an indicative calculation from your account record, not a reconciled ledger balance — receipt "
         "allocation, TDS treatment, interest and unissued demands are not in the record.",
-        "ही डेमो रेकॉर्डवरून केलेली अंदाजे गणना आहे, जुळवलेली लेजर शिल्लक नाही — पावत्यांचे वाटप, TDS, व्याज "
+        "ही रेकॉर्डवरून केलेली अंदाजे गणना आहे, जुळवलेली लेजर शिल्लक नाही — पावत्यांचे वाटप, TDS, व्याज "
         "आणि न काढलेल्या डिमांड यांची माहिती रेकॉर्डमध्ये नाही.",
-        "यह डेमो रिकॉर्ड से की गई अनुमानित गणना है, मिलान किया गया लेजर बैलेंस नहीं — रसीदों का आवंटन, TDS, ब्याज "
+        "यह आपके रिकॉर्ड से की गई अनुमानित गणना है, मिलान किया गया लेजर बैलेंस नहीं — रसीदों का आवंटन, TDS, ब्याज "
         "और जारी न हुई डिमांड की जानकारी रिकॉर्ड में नहीं है।",
     ) + " " + OFFICIAL_STATEMENT[lang]
     if overpaid:
@@ -176,9 +176,9 @@ def balance_answer(lang: str) -> Answer:
 def _no_receipts(lang: str) -> Answer:
     text = _t(
         lang,
-        "No receipt entries are included in the demonstration record yet.",
-        "डेमो रेकॉर्डमध्ये अद्याप कोणत्याही पावतीची नोंद समाविष्ट केलेली नाही.",
-        "डेमो रिकॉर्ड में अभी कोई रसीद प्रविष्टि शामिल नहीं है।",
+        "No receipt entries are included in your account record yet.",
+        "तुमच्या रेकॉर्डमध्ये अद्याप कोणत्याही पावतीची नोंद समाविष्ट केलेली नाही.",
+        "आपके रिकॉर्ड में अभी कोई रसीद प्रविष्टि शामिल नहीं है।",
     )
     return text, [_notice(text)]
 
@@ -190,13 +190,13 @@ def receipts_answer(lang: str) -> Answer:
     receipts = receipt_service.get_receipts(lang)
     text = _t(
         lang,
-        f"There are {summary['count']} receipt entries in your demonstration record. "
+        f"There are {summary['count']} receipt entries in your account record. "
         f"Together they add up to {summary['total_display']} — this is the recorded receipt total, "
         "not a verified outstanding balance.",
-        f"तुमच्या डेमो रेकॉर्डमध्ये एकूण {summary['count']} पावत्यांच्या नोंदी उपलब्ध आहेत. "
+        f"तुमच्या रेकॉर्डमध्ये एकूण {summary['count']} पावत्यांच्या नोंदी उपलब्ध आहेत. "
         f"त्यांची एकूण बेरीज {summary['total_display']} आहे — ही नोंदवलेल्या पावत्यांची बेरीज आहे, "
         "पडताळलेली थकबाकी नाही.",
-        f"आपके डेमो रिकॉर्ड में {summary['count']} रसीद प्रविष्टियां हैं। "
+        f"आपके रिकॉर्ड में {summary['count']} रसीद प्रविष्टियां हैं। "
         f"इनका कुल योग {summary['total_display']} है — यह दर्ज रसीदों का योग है, "
         "सत्यापित बकाया राशि नहीं।",
     )
@@ -215,7 +215,7 @@ def receipt_latest_answer(lang: str) -> Answer:
         f"तुमच्या रेकॉर्डमधील सर्वात नवीन पावती {amount} रकमेची आहे" + (f", दिनांक {date}." if date else "."),
         f"आपके रिकॉर्ड में उपलब्ध सबसे नई रसीद की राशि {amount} है।" + (f" यह रसीद {date} की है।" if date else ""),
     )
-    return text, [{"type": "receipt", "data": latest}]
+    return text, [{"type": "receipt", "data": {**latest, "is_latest": True}}]
 
 
 def receipt_count_answer(lang: str) -> Answer:
@@ -224,9 +224,9 @@ def receipt_count_answer(lang: str) -> Answer:
         return _no_receipts(lang)
     text = _t(
         lang,
-        f"There are {count} receipt entries in your demonstration record.",
-        f"तुमच्या डेमो रेकॉर्डमध्ये एकूण {count} पावत्यांच्या नोंदी उपलब्ध आहेत.",
-        f"आपके डेमो रिकॉर्ड में {count} रसीद प्रविष्टियां उपलब्ध हैं।",
+        f"There are {count} receipt entries in your account record.",
+        f"तुमच्या रेकॉर्डमध्ये एकूण {count} पावत्यांच्या नोंदी उपलब्ध आहेत.",
+        f"आपके रिकॉर्ड में {count} रसीद प्रविष्टियां उपलब्ध हैं।",
     )
     return text, [{"type": "receipt_summary", "data": receipt_service.get_receipt_summary(lang)}]
 
@@ -259,9 +259,9 @@ def _empty_section(lang: str, items: list, en: str, mr: str, hi: str) -> Answer:
         return text, [_notice(text)]
     text = _t(
         lang,
-        f"No {en} records were included in the supplied demonstration record.",
-        f"दिलेल्या डेमो रेकॉर्डमध्ये {mr} संबंधी कोणतीही नोंद समाविष्ट केलेली नाही.",
-        f"दिए गए डेमो रिकॉर्ड में {hi} से संबंधित कोई रिकॉर्ड शामिल नहीं है।",
+        f"No {en} records were included in your account record.",
+        f"तुमच्या रेकॉर्डमध्ये {mr} संबंधी कोणतीही नोंद समाविष्ट केलेली नाही.",
+        f"आपके रिकॉर्ड में {hi} से संबंधित कोई रिकॉर्ड शामिल नहीं है।",
     )
     return text, [_notice(text)]
 
@@ -269,15 +269,28 @@ def _empty_section(lang: str, items: list, en: str, mr: str, hi: str) -> Answer:
 def documents_answer(lang: str) -> Answer:
     docs = customer_service.get_available_documents()
     if docs:
-        return _empty_section(lang, docs, "document", "दस्तऐवजांच्या", "दस्तावेज़")
+        titles = ", ".join(d.get("title") or "—" for d in docs)
+        text = _t(
+            lang,
+            f"Your record lists these documents: {titles}. Their files are not stored in this system, so please "
+            "collect them from the CRM office. Your receipts and demand notes can be downloaded here as PDF — "
+            "just ask, for example \"PDF of my latest receipt\".",
+            f"तुमच्या रेकॉर्डमध्ये हे दस्तऐवज नोंदवलेले आहेत: {titles}. त्यांच्या फाइल्स या प्रणालीत नाहीत, त्यामुळे "
+            "कृपया ते CRM कार्यालयातून घ्या. तुमच्या पावत्या आणि डिमांड नोट्सची PDF मात्र येथे डाउनलोड करता येते — "
+            "उदा. \"माझ्या शेवटच्या पावतीची PDF\" असे विचारा.",
+            f"आपके रिकॉर्ड में ये दस्तावेज़ दर्ज हैं: {titles}. इनकी फ़ाइलें इस सिस्टम में नहीं हैं, इसलिए कृपया इन्हें "
+            "CRM कार्यालय से प्राप्त करें। आपकी रसीदों और डिमांड नोट की PDF यहां डाउनलोड की जा सकती है — "
+            "जैसे \"मेरी आखिरी रसीद की PDF\" पूछें।",
+        )
+        return text, [_notice(text)]
     text = _t(
         lang,
-        "Documents such as the agreement were not included in the supplied demonstration record, so they "
+        "Documents such as the agreement were not included in your account record, so they "
         "cannot be downloaded here. You can download your receipts and demand notes as PDF — just ask, "
         "for example \"PDF of my latest receipt\".",
-        "करारनामा यांसारखे दस्तऐवज दिलेल्या डेमो रेकॉर्डमध्ये समाविष्ट नाहीत, त्यामुळे ते येथे डाउनलोड करता येत "
+        "करारनामा यांसारखे दस्तऐवज तुमच्या रेकॉर्डमध्ये समाविष्ट नाहीत, त्यामुळे ते येथे डाउनलोड करता येत "
         "नाहीत. तुमच्या पावत्या आणि डिमांड नोट्सची PDF मात्र डाउनलोड करता येते — उदा. \"माझ्या शेवटच्या पावतीची PDF\" असे विचारा.",
-        "एग्रीमेंट जैसे दस्तावेज़ दिए गए डेमो रिकॉर्ड में शामिल नहीं हैं, इसलिए वे यहां डाउनलोड नहीं किए जा सकते। "
+        "एग्रीमेंट जैसे दस्तावेज़ आपके रिकॉर्ड में शामिल नहीं हैं, इसलिए वे यहां डाउनलोड नहीं किए जा सकते। "
         "आप अपनी रसीदों और डिमांड नोट की PDF डाउनलोड कर सकते हैं — जैसे \"मेरी आखिरी रसीद की PDF\" पूछें।",
     )
     return text, [_notice(text)]
@@ -332,11 +345,11 @@ def sensitive_answer(lang: str) -> Answer:
     text = _t(
         lang,
         "For your privacy, personal contact details, passwords and internal identifiers are not available "
-        "through this assistant. The demonstration record has been sanitized and does not contain them.",
+        "through this assistant. They are not shared with this assistant.",
         "तुमच्या गोपनीयतेसाठी वैयक्तिक संपर्क तपशील, पासवर्ड आणि अंतर्गत ओळख क्रमांक या सहाय्यकामार्फत उपलब्ध "
-        "नाहीत. डेमो रेकॉर्डमधून ही माहिती काढून टाकलेली आहे.",
+        "नाहीत. ही माहिती या सहाय्यकाला दिली जात नाही.",
         "आपकी गोपनीयता के लिए व्यक्तिगत संपर्क विवरण, पासवर्ड और आंतरिक पहचान संख्याएं इस सहायक के माध्यम से "
-        "उपलब्ध नहीं हैं। डेमो रिकॉर्ड से यह जानकारी हटा दी गई है।",
+        "उपलब्ध नहीं हैं। यह जानकारी इस सहायक के साथ साझा नहीं की जाती।",
     )
     return text, [_notice(text)]
 
@@ -380,13 +393,13 @@ def thanks_answer(lang: str) -> Answer:
 def unsupported_answer(lang: str) -> Answer:
     text = _t(
         lang,
-        "I can only answer questions supported by your demonstration record — property details, booking amount "
+        "I can only answer questions supported by your account record — property details, booking amount "
         "breakup, payment schedule, receipts, and the availability of documents, demands, maintenance records "
         "and support tickets. Please try one of the suggested questions.",
-        "मी फक्त तुमच्या डेमो रेकॉर्डवर आधारित प्रश्नांची उत्तरे देऊ शकतो — प्रॉपर्टी तपशील, बुकिंग रकमेचा तपशील, "
+        "मी फक्त तुमच्या रेकॉर्डवर आधारित प्रश्नांची उत्तरे देऊ शकतो — प्रॉपर्टी तपशील, बुकिंग रकमेचा तपशील, "
         "पेमेंट शेड्यूल, पावत्या, तसेच दस्तऐवज, डिमांड, मेंटेनन्स आणि सपोर्ट तिकीटची उपलब्धता. कृपया सुचवलेल्या "
         "प्रश्नांपैकी एक विचारून पहा.",
-        "मैं केवल आपके डेमो रिकॉर्ड पर आधारित प्रश्नों के उत्तर दे सकता हूँ — प्रॉपर्टी की जानकारी, बुकिंग राशि "
+        "मैं केवल आपके रिकॉर्ड पर आधारित प्रश्नों के उत्तर दे सकता हूँ — प्रॉपर्टी की जानकारी, बुकिंग राशि "
         "ब्रेकअप, पेमेंट शेड्यूल, रसीदें, और दस्तावेज़, डिमांड, मेंटेनेंस व सपोर्ट टिकट की उपलब्धता। कृपया सुझाए "
         "गए प्रश्नों में से कोई एक पूछें।",
     )

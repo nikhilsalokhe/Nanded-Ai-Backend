@@ -163,7 +163,7 @@ def test_romanized_marathi_falls_back_to_verified_answer_without_llm():
 @pytest.mark.parametrize("q", ["When is my next installment due?", "Is any payment overdue?"])
 def test_never_fabricates_due_date(q):
     body = ask(q)
-    assert "not available in the supplied demonstration record" in body["answer"]
+    assert "not available in your account record" in body["answer"]
     assert "official customer statement" in body["answer"]
 
 

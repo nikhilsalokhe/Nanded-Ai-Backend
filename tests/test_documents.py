@@ -102,7 +102,7 @@ def test_receipt_pdf_by_number():
     assert body["intent"] == I.RECEIPT_PDF
     [item] = items(body)
     assert item["number"] == "318900"
-    assert item["url"] == "/api/documents/receipts/318900.pdf"
+    assert item["url"] == "/api/receipts/318900/download"
 
 
 def test_latest_receipt_pdf():
@@ -129,12 +129,12 @@ def test_receipt_pdf_marathi():
 
 
 def test_receipt_pdf_download_matches_format():
-    r = client.get("/api/documents/receipts/318900.pdf")
+    r = client.get("/api/receipts/318900/download?inline=1")
     assert r.status_code == 200
     assert r.headers["content-type"] == "application/pdf"
-    assert r.headers["content-disposition"] == 'inline; filename="Receipt-318900.pdf"'
-    saved = client.get("/api/documents/receipts/318900.pdf?download=1")
-    assert saved.headers["content-disposition"] == 'attachment; filename="Receipt-318900.pdf"'
+    assert r.headers["content-disposition"] == 'inline; filename="Receipt_318900.pdf"'
+    saved = client.get("/api/receipts/318900/download")
+    assert saved.headers["content-disposition"] == 'attachment; filename="Receipt_318900.pdf"'
     assert saved.content[:5] == b"%PDF-"
     text = pdf_text(r.content)
     for expected in (
@@ -145,16 +145,16 @@ def test_receipt_pdf_download_matches_format():
         "20 Jul 2026",
         "Receipt Amount : 1481900",
         "Payment Mode : NEFT",
-        "Transfer Date : 20 Jul 2026",
-        "UTR No : eSBTR",
+        "Bank : eSBTR",
         "Stamp Duty & Registration Charges Received",
         "This receipt is only for reference.",
+        "DEMONSTRATION COPY",
     ):
         assert expected in text, expected
     assert len(PdfReader(io.BytesIO(r.content)).pages) == 1
 
 
-@pytest.mark.parametrize("path", ["/api/documents/receipts/000000.pdf", "/api/documents/receipts/..%2Fmain.py"])
+@pytest.mark.parametrize("path", ["/api/receipts/000000/download", "/api/receipts/..%2Fmain.py/download", "/api/receipts/a%20b/download"])
 def test_receipt_pdf_not_found(path):
     assert client.get(path).status_code == 404
 
@@ -166,7 +166,7 @@ def test_demo_record_sample_demand():
     body = ask("I want pdf of my demand note")
     assert body["intent"] == I.DEMAND_PDF
     [item] = items(body)
-    assert item["url"] == "/api/documents/demands/900001.pdf"
+    assert item["url"] == "/api/demands/900001/download"
     assert "sample (dummy) data" in body["answer"]
     text = pdf_text(client.get(item["url"]).content)
     for expected in (
@@ -191,7 +191,7 @@ def test_no_demands(monkeypatch):
     assert body["intent"] == I.DEMAND_PDF
     assert "no demand notes" in body["answer"]
     assert items(body) == []
-    assert client.get("/api/documents/demands/1.pdf").status_code == 404
+    assert client.get("/api/demands/1/download").status_code == 404
 
 
 def test_demand_figures_match_printed_note():
@@ -219,7 +219,7 @@ def test_amount_in_words(value, words):
 
 def test_demand_pdf_chat_and_download(with_demand):
     [item] = items(ask("Send me my demand letter"))
-    assert item["url"] == "/api/documents/demands/156241.pdf"
+    assert item["url"] == "/api/demands/156241/download"
     assert item["amount_display"] == "₹16,87,319"
 
     r = client.get(item["url"])

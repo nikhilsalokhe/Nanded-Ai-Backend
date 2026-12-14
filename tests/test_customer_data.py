@@ -48,7 +48,7 @@ def test_demo_customer_loads():
 
 
 def test_demo_summary_endpoint():
-    r = client.get("/api/demo-summary")
+    r = client.get("/api/customer/profile")
     assert r.status_code == 200
     body = r.json()
     assert body["customer"]["unit_name"] == "43"
@@ -62,7 +62,8 @@ def test_health_endpoint_does_not_leak_key():
     assert r.status_code == 200
     body = r.json()
     assert body["project"] == "Nanded City AI"
-    assert set(body) == {"status", "project", "llm_configured", "model"}
+    assert set(body) == {"status", "project", "llm_configured", "model", "mongodb", "demo_mode"}
+    assert "mongodb://" not in r.text
     if settings.groq_api_key:
         assert settings.groq_api_key not in r.text
 
@@ -88,7 +89,7 @@ def test_sanitizer_removes_personal_data():
 
 
 def test_no_personal_data_in_api_responses():
-    text = client.get("/api/demo-summary").text + client.get("/api/receipts").text
+    text = client.get("/api/customer/profile").text + client.get("/api/customer/receipts").text
     for needle in ("password", "mobile", "email", "_id"):
         assert needle not in text.lower()
 

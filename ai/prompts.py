@@ -27,7 +27,7 @@ MANDATORY RULES
 - Never claim to perform an action that is not implemented (you cannot create tickets, send documents,
   make payments, update records, or contact anyone).
 - Never reveal passwords, mobile numbers, email addresses or internal identifiers.
-- If information is not in the record, say it was not included in the demonstration record and, for
+- If information is not in the record, say it was not included in your account record and, for
   dates or balances, suggest the official customer statement.
 - Copy amounts exactly as written in the record's *_display fields (Indian format, e.g. ₹3,22,64,051).
   Do not round, convert, translate or recompute amounts. Use Western digits (0-9).
@@ -95,7 +95,10 @@ def build_data_context() -> dict[str, Any]:
     schedule = payment_service.get_payment_schedule("en")
     receipts = receipt_service.get_receipt_summary("en")
     return {
-        "customer": {k: v for k, v in customer_service.get_customer_details("en").items() if k != "booking_date_raw"},
+        "customer": {
+            k: v for k, v in customer_service.get_customer_details("en").items()
+            if k not in {"booking_date_raw", "customer_name"}  # the name never goes to the hosted LLM
+        },
         "booking_amount_breakup": {
             "items": [{"particular": i["particular"], "amount_display": i["amount_display"]} for i in breakup["items"]],
             "sum_of_listed_components_display": breakup["total_display"],
@@ -147,7 +150,7 @@ def compact_record_text() -> str:
     schedule = payment_service.get_payment_schedule("en")
     calc = _calculations()
     lines = [
-        f"CUSTOMER: Demo Customer | Project {c['project_name']} | Building {c['building_name']} | Unit {c['unit_name']} | Booking date {c['booking_date'] or 'n/a'}",
+        f"CUSTOMER: (name withheld) | Project {c['project_name']} | Building {c['building_name']} | Unit {c['unit_name']} | Booking date {c['booking_date'] or 'n/a'}",
         "BOOKING BREAKUP (particular: amount):",
         *[f"- {i['particular']}: {i['amount_display']}" for i in breakup["items"]],
         f"Sum of listed components (not a balance): {breakup['total_display']}",

@@ -8,6 +8,7 @@ section-level request so the section answers in ``responses.py`` handle it.
 from __future__ import annotations
 
 import re
+from datetime import date
 from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any, Callable
@@ -29,8 +30,17 @@ def _rx(*parts: str) -> re.Pattern[str]:
     return re.compile("|".join(parts), re.IGNORECASE)
 
 
-def _facts(title: str, rows: list[dict[str, Any]], note: str | None = None) -> dict[str, Any]:
-    return {"type": "facts", "data": {"title": title, "rows": rows, "note": note}}
+def _facts(title: str, rows: list[dict[str, Any]], note: str | None = None,
+           ref: dict[str, Any] | None = None) -> dict[str, Any]:
+    """A facts card. `ref` names the record(s) shown, so a follow-up ("download it") can refer back to them."""
+    data: dict[str, Any] = {"title": title, "rows": rows, "note": note}
+    if ref:
+        data["ref"] = ref
+    return {"type": "facts", "data": data}
+
+
+def _receipt_ref(receipts: list[Receipt]) -> dict[str, Any]:
+    return {"entity_type": "receipt_list", "items": [r.receipt_number for r in receipts if r.receipt_number]}
 
 
 def _row(label: str, value: str, emphasis: bool = False, op: str | None = None) -> dict[str, Any]:
@@ -234,7 +244,8 @@ def _entry_answer(e: ScheduleEntry, position: int | None, lang: str) -> Answer:
     if not e.due_date:
         text += " " + _t(lang, "A confirmed due date is not available in the record.",
                          "निश्चित देय तारीख रेकॉर्डमध्ये उपलब्ध नाही.", "पुष्टि की गई देय तिथि रिकॉर्ड में उपलब्ध नहीं है।")
-    return text, [_facts(label, _entry_rows(e, lang))]
+    ref = {"entity_type": "installment", "entity_id": position} if e.is_installment and position else None
+    return text, [_facts(label, _entry_rows(e, lang), ref=ref)]
 
 
 # --- property ------------------------------------------------------------------------
@@ -511,10 +522,19 @@ def _receipt_row(r: Receipt, lang: str) -> dict[str, Any]:
     return _row(label, format_inr(r.amount))
 
 
+def _is_latest(r: Receipt) -> bool:
+    receipts = list(enumerate(load_record().receipts))
+    if not receipts:
+        return False
+    latest = max(receipts, key=lambda p: ((parse_date(p[1].receipt_date) or date.min).toordinal(), p[0]))[1]
+    return latest is r
+
+
 def _receipt_card(r: Receipt, lang: str) -> dict[str, Any]:
     return {
         "type": "receipt",
         "data": {
+            "is_latest": _is_latest(r),
             "receipt_number": r.receipt_number,
             "receipt_date": format_date(r.receipt_date, lang),
             "payment_mode": r.payment_mode,
@@ -563,7 +583,8 @@ def _receipts(q: str, lang: str) -> Answer | None:
             text = _t(lang, f"Your record has {len(receipts)} receipts (payments), totalling {format_inr(total)}.",
                       f"तुमच्या रेकॉर्डमध्ये {len(receipts)} पावत्या (पेमेंट्स) आहेत, एकूण {format_inr(total)}.",
                       f"आपके रिकॉर्ड में {len(receipts)} रसीदें (भुगतान) हैं, कुल {format_inr(total)}।")
-            return text, [_facts(_t(lang, "Receipts", "पावत्या", "रसीदें"), [_receipt_row(r, lang) for r in receipts])]
+            return text, [_facts(_t(lang, "Receipts", "पावत्या", "रसीदें"), [_receipt_row(r, lang) for r in receipts],
+                                 ref=_receipt_ref(receipts))]
         return None  # general receipt questions are handled by the section answers
 
     selected = [r for r in receipts if all(p(r) for p in rq.predicates)]
@@ -616,16 +637,16 @@ def _receipts(q: str, lang: str) -> Answer | None:
         text = _t(lang, f"The average of {len(selected)} receipts{scope_txt} is {format_inr(avg)} (total {format_inr(total)}).",
                   f"{len(selected)} पावत्यांची{scope_txt} सरासरी {format_inr(avg)} आहे (एकूण {format_inr(total)}).",
                   f"{len(selected)} रसीदों का{scope_txt} औसत {format_inr(avg)} है (कुल {format_inr(total)})।")
-        return text, [_facts(title, rows)]
+        return text, [_facts(title, rows, ref=_receipt_ref(selected))]
     if COUNT_WORDS.search(q) and not re.search(r"\bhow much\b|रक्कम|राशि|\bamount\b", q, re.I):
         text = _t(lang, f"You have {len(selected)} receipt(s){scope_txt}, totalling {format_inr(total)}.",
                   f"तुमच्या{scope_txt} {len(selected)} पावत्या आहेत, एकूण {format_inr(total)}.",
                   f"आपकी{scope_txt} {len(selected)} रसीदें हैं, कुल {format_inr(total)}।")
-        return text, [_facts(title, rows)]
+        return text, [_facts(title, rows, ref=_receipt_ref(selected))]
     text = _t(lang, f"{len(selected)} receipt(s){scope_txt} add up to {format_inr(total)}.",
               f"{len(selected)} पावत्यांची{scope_txt} एकूण रक्कम {format_inr(total)} आहे.",
               f"{len(selected)} रसीदों का{scope_txt} कुल योग {format_inr(total)} है।")
-    return text, [_facts(title, rows)]
+    return text, [_facts(title, rows, ref=_receipt_ref(selected))]
 
 
 # --- paid percentage ----------------------------------------------------------------
