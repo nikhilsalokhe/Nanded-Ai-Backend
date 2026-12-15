@@ -62,10 +62,12 @@ def test_health_endpoint_does_not_leak_key():
     assert r.status_code == 200
     body = r.json()
     assert body["project"] == "Nanded City AI"
-    assert set(body) == {"status", "project", "llm_configured", "model", "mongodb", "demo_mode"}
+    assert set(body) == {"status", "project", "llm_configured", "llm_provider", "model", "free_model_only", "mongodb",
+                         "demo_mode"}
     assert "mongodb://" not in r.text
-    if settings.groq_api_key:
-        assert settings.groq_api_key not in r.text
+    for key in (settings.groq_api_key, settings.openrouter_api_key):
+        if key:
+            assert key not in r.text
 
 
 def test_sanitizer_removes_personal_data():
@@ -98,8 +100,8 @@ def test_no_personal_data_in_api_responses():
 
 @pytest.mark.parametrize(
     "value,expected",
-    [(32264051, "₹3,22,64,051"), (Decimal("2323011.64"), "₹23,23,011.64"), (1770, "₹1,770"), (600, "₹600"),
-     (Decimal("37020332.64"), "₹3,70,20,332.64"), (36778733, "₹3,67,78,733")],
+    [(32264051, "₹3,22,64,051.00"), (Decimal("2323011.64"), "₹23,23,011.64"), (1770, "₹1,770.00"), (600, "₹600.00"),
+     (Decimal("37020332.64"), "₹3,70,20,332.64"), (36778733, "₹3,67,78,733.00")],
 )
 def test_indian_currency_format(value, expected):
     assert format_inr(value) == expected
@@ -151,7 +153,7 @@ def test_schedule_structure():
     installments = [e for e in s["entries"] if e["kind"] == "installment"]
     assert sum(int(e["percentage"].rstrip("%")) for e in installments) == 100
     assert installments[0]["title"] == "Booking/Application"
-    assert installments[0]["amount_display"] == "₹90,33,934"
+    assert installments[0]["amount_display"] == "₹90,33,934.00"
     assert installments[0]["gst_display"] == "₹6,50,443.24"
     assert all(e["percentage"] is None for e in s["entries"] if e["kind"] == "charge")
     # Blank schedule dates stay blank; nothing is inferred.
@@ -179,13 +181,13 @@ def test_six_receipts():
 @RECEIPTS_PENDING
 def test_receipt_total_value():
     assert receipt_service.get_receipt_total() == Decimal("36778733")
-    assert receipt_service.get_receipt_summary()["total_display"] == "₹3,67,78,733"
+    assert receipt_service.get_receipt_summary()["total_display"] == "₹3,67,78,733.00"
 
 
 @RECEIPTS_PENDING
 def test_latest_receipt():
     latest = receipt_service.get_latest_receipt("en")
-    assert latest["amount_display"] == "₹1,770"
+    assert latest["amount_display"] == "₹1,770.00"
     assert latest["receipt_date"] == "22 Jul 2026"
 
 

@@ -40,16 +40,14 @@ def _group_indian(integer_digits: str) -> str:
 
 
 def format_inr(value: Decimal | int | float | None) -> str:
-    """Format an amount in Indian grouping, e.g. 32264051 -> ₹3,22,64,051; paise shown only if non-zero."""
+    """Format an amount in Indian grouping, always with paise: 32264051 -> ₹3,22,64,051.00."""
     if value is None:
         return "—"
     amount = Decimal(str(value)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
     sign = "-" if amount < 0 else ""
     amount = abs(amount)
     integer_part, _, fraction = f"{amount:.2f}".partition(".")
-    text = _group_indian(integer_part)
-    if fraction != "00":
-        text += "." + fraction
+    text = _group_indian(integer_part) + "." + fraction
     return f"{sign}₹{text}"
 
 
@@ -84,3 +82,27 @@ def format_percentage(value: Decimal | None) -> str | None:
         return None
     text = f"{Decimal(str(value)).normalize():f}"
     return f"{text}%"
+
+
+_MR_ORDINALS = ("पहिला", "दुसरा", "तिसरा", "चौथा", "पाचवा", "सहावा", "सातवा", "आठवा", "नववा", "दहावा",
+                "अकरावा", "बारावा", "तेरावा", "चौदावा", "पंधरावा", "सोळावा", "सतरावा", "अठरावा", "एकोणिसावा", "विसावा")
+_HI_ORDINALS = ("पहली", "दूसरी", "तीसरी", "चौथी", "पाँचवीं", "छठी", "सातवीं", "आठवीं", "नौवीं", "दसवीं")
+
+
+def ordinal(n: int, lang: str) -> str:
+    """An ordinal for an installment: "3rd" / "तिसरा" (Marathi, हप्ता is masculine) / "तीसरी" (Hindi, किस्त is
+    feminine). Large numbers use digits: "24वा", "24वीं", "24th"."""
+    if lang == "mr":
+        return _MR_ORDINALS[n - 1] if 1 <= n <= len(_MR_ORDINALS) else f"{n}वा"
+    if lang == "hi":
+        return _HI_ORDINALS[n - 1] if 1 <= n <= len(_HI_ORDINALS) else f"{n}वीं"
+    suffix = "th" if 10 <= n % 100 <= 20 else {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th")
+    return f"{n}{suffix}"
+
+
+def slab_ordinal(n: int, lang: str) -> str:
+    """Floor-slab ordinals as written on site documents: Marathi 1ला, 2रा, 3रा, 4था, 5वा ...; Hindi पहला, दूसरा,
+    तीसरा, चौथा, 5वां ... (स्लैब is masculine)."""
+    if lang == "mr":
+        return f"{n}" + ({1: "ला", 2: "रा", 3: "रा", 4: "था"}.get(n, "वा"))
+    return {1: "पहला", 2: "दूसरा", 3: "तीसरा", 4: "चौथा"}.get(n, f"{n}वां")

@@ -3,7 +3,9 @@
 Collections:
 - customers      read-only: the existing customer records (never written, migrated or restructured)
 - conversations  owned by this app: chat history, one document per conversation
-- sessions       owned by this app: login challenges and customer sessions (hashed tokens only)
+- sessions       owned by this app: login challenges, customer and admin sessions (hashed tokens only)
+- question_log   owned by this app: masked question patterns and counts, no customer ids (learning / review)
+- intent_examples owned by this app: admin-approved question -> intent mappings
 """
 from __future__ import annotations
 
@@ -78,6 +80,10 @@ def _ensure_indexes() -> None:
         d[settings.conversations_collection].create_index([("sale_id", ASCENDING), ("updated_at", ASCENDING)])
         d[settings.sessions_collection].create_index("token_hash", unique=True, sparse=True)
         d[settings.sessions_collection].create_index("expires_at", expireAfterSeconds=0)
+        d[settings.question_log_collection].create_index([("status", ASCENDING), ("last_seen", ASCENDING)])
+        d[settings.question_log_collection].create_index([("count", ASCENDING)])
+        d[settings.intent_examples_collection].create_index([("key", ASCENDING), ("status", ASCENDING)])
+        d[settings.llm_usage_collection].create_index([("at", ASCENDING)])
     except PyMongoError as exc:  # index creation is an optimisation; never block requests on it
         log.warning("Could not create indexes: %s", type(exc).__name__)
     _indexes_ready = True
@@ -91,6 +97,22 @@ def conversations() -> Collection:
 def sessions() -> Collection:
     _ensure_indexes()
     return db()[settings.sessions_collection]
+
+
+def question_log() -> Collection:
+    _ensure_indexes()
+    return db()[settings.question_log_collection]
+
+
+def intent_examples() -> Collection:
+    _ensure_indexes()
+    return db()[settings.intent_examples_collection]
+
+
+def llm_usage() -> Collection:
+    """One document per hosted-model call: time, purpose, status, latency, tokens. No message text, no customer."""
+    _ensure_indexes()
+    return db()[settings.llm_usage_collection]
 
 
 def ping() -> dict[str, Any]:

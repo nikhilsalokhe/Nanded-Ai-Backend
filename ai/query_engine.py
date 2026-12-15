@@ -11,11 +11,11 @@ import re
 from datetime import date
 from dataclasses import dataclass, field
 from decimal import Decimal
-from typing import Any, Callable
+from typing import Any, Callable, Optional
 
 from services import calculations as calc
 from services.customer_service import get_customer_details, load_record
-from services.formatting import MONTHS, format_date, format_inr, format_percentage, parse_date
+from services.formatting import MONTHS, format_date, format_inr, format_percentage, ordinal, parse_date
 from services.models import BreakupItem, Receipt, ScheduleEntry
 
 Answer = tuple[str, list[dict[str, Any]]]
@@ -117,7 +117,9 @@ ITEMS: list[ItemAlias] = [
 ]
 _SOCIETY_ALL = _rx(r"\bsociety (charges?|fees?|amount)\b", "सोसायटी शुल्क", "सोसाइटी शुल्क")
 _GST = _rx(r"\bgst\b", r"\btax(es)?\b", "जीएसटी")
-_TOTAL_GST = _rx(r"\b(total|all|overall|sum of|combined)( the)? (gst|tax)", r"\b(gst|tax) (total|overall|in total)\b", r"\bhow much (gst|tax)\b", "एकूण जीएसटी", "कुल जीएसटी", "एकूण कर", "कुल कर")
+_TOTAL_GST = _rx(r"\b(total|all|overall|sum of|combined)( the)? (gst|tax)", r"\b(gst|tax) (total|overall|in total)\b", r"\bhow much (gst|tax)\b", "एकूण जीएसटी", "कुल जीएसटी", "एकूण कर", "कुल कर",
+                 r"\bgst (kiti|kitna|kitni)\b", r"\b(kiti|kitna|kitni) gst\b", "जीएसटी किती", "किती जीएसटी",
+                 "जीएसटी कितना", "कितना जीएसटी", "जीएसटी कितनी")
 _EXCL_GST = _rx(r"\b(without|excluding|excl\.?|before|minus) (gst|tax)\b", "जीएसटी शिवाय", "जीएसटी वगळून", "जीएसटी के बिना", "जीएसटी छोड़कर")
 _NO_GST_LIST = _rx(
     r"\bwhich\b.*\b(no|without|not|zero)\b.*\b(gst|tax)\b", r"\b(no|zero) (gst|tax)\b", r"\b(gst|tax)[- ]?(free|exempt)\b",
@@ -137,11 +139,33 @@ BANK_FILTERS: list[tuple[re.Pattern[str], str]] = [
     (_rx(r"\be-?sbtr\b", r"\bgras\b"), "esbtr"),
 ]
 SUPERLATIVES: list[tuple[str, re.Pattern[str]]] = [
-    ("largest", _rx(r"\b(largest|biggest|highest|maximum|max|max\.)\b", r"\bsabse bad[aei]\b", "सर्वात मोठी", "सर्वात जास्त", "सबसे बड़ी", "सबसे ज़्यादा", "सबसे ज्यादा")),
+    ("largest", _rx(r"\b(largest|biggest|highest|maximum|max|max\.)\b", r"\bsabse bad[aei]\b", "सर्वात मोठी", "सर्वात जास्त", "सबसे बड़ी", "सबसे ज़्यादा", "सबसे ज्यादा", "सबसे अधिक", "अधिकतम", "कमाल")),
     ("smallest", _rx(r"\b(smallest|lowest|minimum|min|least)\b", r"\bsabse chhot[aei]\b", "सर्वात लहान", "सर्वात कमी", "सबसे छोटी", "सबसे कम")),
-    ("first", _rx(r"\b(first|oldest|earliest)\b", r"\bpahil[ai]\b", r"\bpehl[ai]\b", "पहिली", "पहली", "सर्वात जुनी", "सबसे पुरानी")),
+    ("first", _rx(r"\b(first|oldest|earliest)\b", r"\bpahil[aie]\b", r"\bpehl[aie]\b", "पहिली", "पहिले", "पहिला", "पहली", "पहला",
+                  "सर्वात जुनी", "सबसे पुरानी")),
     ("latest", _rx(r"\b(latest|last|recent|newest|most recent)\b", r"\bshevat(chi|achi)?\b", r"\baa?khi?ri\b", "शेवटची", "नवीनतम", "आखिरी", "सबसे नई", "ताज़ा", "ताजा")),
 ]
+# "the latest three receipts", "last 3 receipts", "नवीनतम तीन पावत्या", "तीन सबसे नई रसीदें"
+_COUNT_NUMBERS = {
+    "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
+    "don": 2, "teen": 3, "tin": 3, "char": 4, "chaar": 4, "pach": 5, "paanch": 5, "panch": 5,
+    "दोन": 2, "दो": 2, "तीन": 3, "चार": 4, "पाच": 5, "पांच": 5, "पाँच": 5, "सहा": 6, "छह": 6, "दहा": 10, "दस": 10,
+}
+_COUNT_N = re.compile(
+    r"(?<![\w\u0900-\u097F])(\d{1,2}|" + "|".join(sorted(_COUNT_NUMBERS, key=len, reverse=True)) + r")(?![\w\u0900-\u097F])",
+    re.IGNORECASE,
+)
+
+
+def _top_count(q: str) -> Optional[int]:
+    for m in _COUNT_N.finditer(q):
+        word = m.group(1).lower()
+        n = int(word) if word.isdigit() else _COUNT_NUMBERS.get(word)
+        if n and 2 <= n <= 20:
+            return n
+    return None
+
+
 _EN_MONTHS_FULL = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"]
 
 
@@ -233,8 +257,10 @@ def _entry_answer(e: ScheduleEntry, position: int | None, lang: str) -> Answer:
     text = _t(
         lang,
         f"Installment{pos} — {label}{pct}: {format_inr(e.amount)} + GST {format_inr(e.gst)} = {total}.",
-        f"हप्ता{pos} — {label}{pct}: {format_inr(e.amount)} + GST {format_inr(e.gst)} = {total}.",
-        f"किस्त{pos} — {label}{pct}: {format_inr(e.amount)} + GST {format_inr(e.gst)} = {total}।",
+        (f"{ordinal(position, 'mr')} हप्ता" if position else "हप्ता")
+        + f" — {label}{pct}: {format_inr(e.amount)} + जीएसटी {format_inr(e.gst)} = {total}.",
+        (f"{ordinal(position, 'hi')} किस्त" if position else "किस्त")
+        + f" — {label}{pct}: {format_inr(e.amount)} + जीएसटी {format_inr(e.gst)} = {total}।",
     ) if e.is_installment else _t(
         lang,
         f"{label}: {format_inr(e.amount)} + GST {format_inr(e.gst)} = {total}.",
@@ -263,8 +289,8 @@ def _property_field(q: str, lang: str) -> Answer | None:
         return None
     key = asked[0]
     if key == "unit":
-        text = _t(lang, f"Your unit is {c['unit_name']}.", f"तुमचे युनिट {c['unit_name']} आहे.", f"आपका यूनिट {c['unit_name']} है।")
-        rows = [_row(_t(lang, "Unit", "युनिट", "यूनिट"), c["unit_name"] or "—", emphasis=True)]
+        text = _t(lang, f"Your unit is {c['unit_name']}.", f"तुमचा फ्लॅट (युनिट) क्रमांक {c['unit_name']} आहे.", f"आपका यूनिट {c['unit_name']} है।")
+        rows = [_row(_t(lang, "Unit", "फ्लॅट क्रमांक", "यूनिट"), c["unit_name"] or "—", emphasis=True)]
     elif key == "building":
         text = _t(lang, f"Your building is {c['building_name']}.", f"तुमची इमारत {c['building_name']} आहे.", f"आपकी बिल्डिंग {c['building_name']} है।")
         rows = [_row(_t(lang, "Building", "इमारत", "बिल्डिंग"), c["building_name"] or "—", emphasis=True)]
@@ -546,6 +572,11 @@ def _receipt_card(r: Receipt, lang: str) -> dict[str, Any]:
     }
 
 
+# "When was my first payment?" / "माझे पहिले पेमेंट कधी झाले?" — the earliest receipt.
+_FIRST_PAYMENT = _rx(r"\b(first|earliest) payment\b", r"\bpa(hi|he)l[aie] (payment|bharna)\b", "पहिले पेमेंट",
+                     "पहिला पेमेंट", "पहिला भरणा", "पहिली रक्कम", "पहला भुगतान", "पहला पेमेंट", "पहली पेमेंट")
+
+
 def _receipts(q: str, lang: str) -> Answer | None:
     receipts = list(load_record().receipts)
     if not receipts:
@@ -560,7 +591,8 @@ def _receipts(q: str, lang: str) -> Answer | None:
                       f"रसीद {num} की राशि {format_inr(hit.amount)} है, दिनांक {format_date(hit.receipt_date, lang)} ({hit.narration or '—'})।")
             return text, [_receipt_card(hit, lang)]
 
-    in_scope = RECEIPT_WORDS.search(q) or (PAID_WORDS.search(q) and not INSTALLMENT_WORDS.search(q))
+    in_scope = (RECEIPT_WORDS.search(q) or (PAID_WORDS.search(q) and not INSTALLMENT_WORDS.search(q))
+                or (_FIRST_PAYMENT.search(q) and not INSTALLMENT_WORDS.search(q)))
     if not in_scope:
         return None
     rq = _receipt_query(q, lang)
@@ -576,6 +608,39 @@ def _receipts(q: str, lang: str) -> Answer | None:
                           f"तारखेनुसार पावती #{nth}: क्र. {r.receipt_number}, {format_inr(r.amount)}, दिनांक {format_date(r.receipt_date, lang)} ({r.narration or '—'}).",
                           f"तिथि क्रम में रसीद #{nth}: सं. {r.receipt_number}, {format_inr(r.amount)}, दिनांक {format_date(r.receipt_date, lang)} ({r.narration or '—'})।")
                 return text, [_receipt_card(r, lang)]
+
+    # "the latest three receipts (and their total)" → that many, newest first, with their combined total
+    top_n = _top_count(re.sub(r"\b\d{4,}\b", " ", q)) if rq.superlative else None
+    if top_n and rq.superlative == "latest" and not rq.predicates:
+        from ai import calc_answers
+        from services import financial_engine
+
+        return calc_answers.render(financial_engine.calculate_latest_receipts(top_n), lang)
+    if top_n:
+        pool = [r for r in receipts if all(p(r) for p in rq.predicates)]
+        key = {
+            "largest": lambda x: (x[1].amount, x[0]), "smallest": lambda x: (-x[1].amount, -x[0]),
+            "first": lambda x: (-(parse_date(x[1].receipt_date).toordinal() if parse_date(x[1].receipt_date) else 0), -x[0]),
+            "latest": lambda x: ((parse_date(x[1].receipt_date).toordinal() if parse_date(x[1].receipt_date) else 0), x[0]),
+        }[rq.superlative]
+        chosen = [r for _, r in sorted(enumerate(pool), key=key, reverse=True)[:top_n]]
+        if chosen:
+            total = sum((r.amount for r in chosen), Decimal("0"))
+            word = {
+                "largest": _t(lang, "largest", "सर्वात मोठ्या", "सबसे बड़ी"),
+                "smallest": _t(lang, "smallest", "सर्वात लहान", "सबसे छोटी"),
+                "first": _t(lang, "first", "पहिल्या", "पहली"),
+                "latest": _t(lang, "latest", "सर्वात नवीन", "सबसे नई"),
+            }[rq.superlative]
+            lines = "; ".join(f"{r.receipt_number}: {format_inr(r.amount)}, {format_date(r.receipt_date, lang)}" for r in chosen)
+            n = len(chosen)
+            short = _t(lang, f" (your record has only {n})", f" (रेकॉर्डमध्ये फक्त {n} आहेत)", f" (रिकॉर्ड में केवल {n} हैं)") if n < top_n else ""
+            text = _t(lang, f"Your {word} {n} receipts{short}: {lines}. Together they come to {format_inr(total)}.",
+                      f"तुमच्या {word} {n} पावत्या{short}: {lines}. त्यांची एकूण रक्कम {format_inr(total)} आहे.",
+                      f"आपकी {word} {n} रसीदें{short}: {lines}। इनका कुल योग {format_inr(total)} है।")
+            rows = [_receipt_row(r, lang) for r in chosen]
+            rows.append(_row(_t(lang, f"Total ({n} receipts)", f"एकूण ({n} पावत्या)", f"कुल ({n} रसीदें)"), format_inr(total), emphasis=True, op="="))
+            return text, [_facts(_t(lang, "Receipts", "पावत्या", "रसीदें"), rows, ref=_receipt_ref(chosen))]
 
     if not rq.predicates and rq.superlative in (None, "latest"):
         if COUNT_WORDS.search(q) and not RECEIPT_WORDS.search(q):  # "how many payments have I made?"
@@ -616,14 +681,14 @@ def _receipts(q: str, lang: str) -> Answer | None:
             "latest": _t(lang, "latest", "सर्वात नवीन", "सबसे नई"),
         }[rq.superlative]
         text = _t(lang, f"Your {word} receipt{scope_txt} is {best.receipt_number}: {format_inr(best.amount)} on {format_date(best.receipt_date, lang)} ({best.narration or '—'}).",
-                  f"तुमची {word} पावती{scope_txt} क्र. {best.receipt_number} आहे: {format_inr(best.amount)}, दिनांक {format_date(best.receipt_date, lang)} ({best.narration or '—'}).",
+                  f"तुमची {word} पावती{scope_txt} क्र. {best.receipt_number} आहे — दिनांक {format_date(best.receipt_date, lang)}, रक्कम {format_inr(best.amount)} ({best.narration or '—'}).",
                   f"आपकी {word} रसीद{scope_txt} सं. {best.receipt_number} है: {format_inr(best.amount)}, दिनांक {format_date(best.receipt_date, lang)} ({best.narration or '—'})।")
         return text, [_receipt_card(best, lang)]
 
     if len(selected) == 1 and not COUNT_WORDS.search(q) and not AVERAGE_WORDS.search(q):
         r = selected[0]
         text = _t(lang, f"The matching receipt{scope_txt} is {r.receipt_number}: {format_inr(r.amount)} on {format_date(r.receipt_date, lang)} ({r.narration or '—'}).",
-                  f"जुळणारी पावती{scope_txt}: क्र. {r.receipt_number}, {format_inr(r.amount)}, दिनांक {format_date(r.receipt_date, lang)} ({r.narration or '—'}).",
+                  f"निवडीनुसार{scope_txt} तुमची एक पावती आहे: क्र. {r.receipt_number}, दिनांक {format_date(r.receipt_date, lang)}, रक्कम {format_inr(r.amount)} ({r.narration or '—'}).",
                   f"मेल खाती रसीद{scope_txt}: सं. {r.receipt_number}, {format_inr(r.amount)}, दिनांक {format_date(r.receipt_date, lang)} ({r.narration or '—'})।")
         return text, [_receipt_card(r, lang)]
 
@@ -635,16 +700,17 @@ def _receipts(q: str, lang: str) -> Answer | None:
     if AVERAGE_WORDS.search(q):
         avg = (total / len(selected)).quantize(Decimal("0.01"))
         text = _t(lang, f"The average of {len(selected)} receipts{scope_txt} is {format_inr(avg)} (total {format_inr(total)}).",
-                  f"{len(selected)} पावत्यांची{scope_txt} सरासरी {format_inr(avg)} आहे (एकूण {format_inr(total)}).",
+                  f"निवडीनुसार{scope_txt} तुमच्या {len(selected)} पावत्यांची सरासरी रक्कम {format_inr(avg)} आहे (एकूण {format_inr(total)}).",
                   f"{len(selected)} रसीदों का{scope_txt} औसत {format_inr(avg)} है (कुल {format_inr(total)})।")
         return text, [_facts(title, rows, ref=_receipt_ref(selected))]
     if COUNT_WORDS.search(q) and not re.search(r"\bhow much\b|रक्कम|राशि|\bamount\b", q, re.I):
         text = _t(lang, f"You have {len(selected)} receipt(s){scope_txt}, totalling {format_inr(total)}.",
-                  f"तुमच्या{scope_txt} {len(selected)} पावत्या आहेत, एकूण {format_inr(total)}.",
+                  f"निवडीनुसार{scope_txt} तुमच्या {len(selected)} पावत्या आहेत; त्यांची एकूण रक्कम {format_inr(total)} आहे.",
                   f"आपकी{scope_txt} {len(selected)} रसीदें हैं, कुल {format_inr(total)}।")
         return text, [_facts(title, rows, ref=_receipt_ref(selected))]
     text = _t(lang, f"{len(selected)} receipt(s){scope_txt} add up to {format_inr(total)}.",
-              f"{len(selected)} पावत्यांची{scope_txt} एकूण रक्कम {format_inr(total)} आहे.",
+              (f"निवडीनुसार{scope_txt} तुमच्या {len(selected)} पावत्या आहेत; त्यांची एकूण रक्कम {format_inr(total)} आहे."
+               if scope_txt else f"तुमच्या {len(selected)} पावत्यांची एकूण रक्कम {format_inr(total)} आहे."),
               f"{len(selected)} रसीदों का{scope_txt} कुल योग {format_inr(total)} है।")
     return text, [_facts(title, rows, ref=_receipt_ref(selected))]
 
@@ -654,19 +720,10 @@ def _receipts(q: str, lang: str) -> Answer | None:
 def _paid_percent(q: str, lang: str) -> Answer | None:
     if not (PERCENT_WORDS.search(q) and PAID_WORDS.search(q)) or re.search(r"\b\d{1,3}\s*%", q):
         return None
-    o = calc.indicative_outstanding()
-    d = o["display"]
-    if not d["paid_percent"]:
-        return None
-    rows = [
-        _row(_t(lang, "Total of receipt records", "पावत्यांची एकूण बेरीज", "रसीदों का कुल योग"), d["received"]),
-        _row(_t(lang, "Total payable as per schedule", "शेड्यूलनुसार एकूण देय", "शेड्यूल के अनुसार कुल देय"), d["payable"], op="÷"),
-        _row(_t(lang, "Paid (indicative)", "भरलेले (अंदाजे)", "भुगतान (अनुमानित)"), d["paid_percent"], emphasis=True, op="="),
-    ]
-    text = _t(lang, f"Your receipts ({d['received']}) are about {d['paid_percent']} of the total payable as per the schedule ({d['payable']}). This is an indicative calculation, not a reconciled statement.",
-              f"तुमच्या पावत्या ({d['received']}) शेड्यूलनुसार एकूण देय रकमेच्या ({d['payable']}) सुमारे {d['paid_percent']} आहेत. ही अंदाजे गणना आहे, अधिकृत स्टेटमेंट नाही.",
-              f"आपकी रसीदें ({d['received']}) शेड्यूल के अनुसार कुल देय राशि ({d['payable']}) का लगभग {d['paid_percent']} हैं। यह अनुमानित गणना है, आधिकारिक स्टेटमेंट नहीं।")
-    return text, [_facts(_t(lang, "Payment progress", "पेमेंट प्रगती", "भुगतान प्रगति"), rows)]
+    from ai import calc_answers
+    from services import financial_engine
+
+    return calc_answers.render(financial_engine.calculate_paid_percentage(), lang)
 
 
 # --- entry point --------------------------------------------------------------------

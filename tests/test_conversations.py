@@ -5,7 +5,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import ai.chat_service as chat_service
-from ai.groq_client import LLMUnavailable
+from ai.llm_client import LLMUnavailable
 from config import settings
 from main import app
 from tests.mongo_fixtures import PROJECT

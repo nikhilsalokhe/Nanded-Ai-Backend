@@ -25,6 +25,8 @@ def mongo():
     client[settings.mongodb_database][settings.mongodb_collection].insert_many(copy.deepcopy(DOCS))
     mongodb.set_client(client)
     rate_limit.reset()
+    from services import learning
+    learning.invalidate()  # approved examples are cached per process
     yield client
     mongodb.set_client(None)
 
@@ -42,3 +44,17 @@ def demo_session(request):
     app.dependency_overrides[require_customer] = _demo_customer
     yield
     app.dependency_overrides.pop(require_customer, None)
+
+
+@pytest.fixture(autouse=True)
+def offline_understanding(monkeypatch):
+    """Tests never call the hosted model for query understanding: the rule-based path is exercised unless a test
+    installs its own planner (see tests/test_understanding.py)."""
+    from ai import understanding
+    from ai.llm_client import LLMUnavailable
+
+    async def _offline(*args, **kwargs):
+        raise LLMUnavailable("offline tests")
+
+    monkeypatch.setattr(understanding, "_complete_override", _offline, raising=False)
+    yield

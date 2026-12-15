@@ -12,7 +12,7 @@ The document structure was inspected in NC_sample_Data.NC_sample_Data_collection
                                   Percent (0 = not provided), Payment_Schedule_Date, Due_Date, Demand_Date
         Demands[]                 Demand_No, Amount, GST, Demand_Date, Due_Date, Remarks, Payment_Schedule_Date,
                                   Demand_Letter_File_Path (null in every record)
-        receipts[]                Receipt_No, Receipt_Date, Payment_Instrument, Cheque_no (not used),
+        receipts[]                Receipt_No, Receipt_Date, Payment_Instrument, Cheque_no (duplicate check),
                                   Cheque_date, Bank_Name, Amount, TDS_Amt, Narration
         customer_documents[]      DocTitle, FileId (no file content or path)
 
@@ -124,6 +124,7 @@ def _demands(d: dict[str, Any]) -> list[dict[str, Any]]:
             "particulars": f"Installment - {_s(x.get('Remarks'))}" if _s(x.get("Remarks")) else "Installment",
             "basic_cost": x.get("Amount"),
             "tax_amount": x.get("GST"),
+            "schedule_no": x.get("Payment_Schedule_No"),  # several letters for one installment = revisions
             # Not present in the source: left out of the document rather than filled with template defaults.
             "interest_clause": None,
             "enclosure": None,
@@ -145,6 +146,7 @@ def to_record(doc: dict[str, Any]) -> CustomerRecord:
             "floor_name": prop["floor"],
             "unit_name": prop["unit"],
             "booking_date": _s(d.get("Booked_On")),
+            "final_booking_amount": d.get("Final_Booking_Amount"),
         },
         "booking_amount_breakup": [
             {"particular": _s(b.get("Amount_Title")), "amount": b.get("Amount_Value")}
@@ -153,6 +155,8 @@ def to_record(doc: dict[str, Any]) -> CustomerRecord:
         ],
         "payment_schedules": _schedules(d),
         "demands": _demands(d),
+        "excluded_receipts": sum(1 for r in _list(d.get("receipts")) if r.get("Amount") is None),
+        "excluded_demands": sum(1 for x in _list(d.get("Demands")) if x.get("Amount") is None),
         "receipts": [
             {
                 "receipt_number": _s(r.get("Receipt_No")),
@@ -163,6 +167,9 @@ def to_record(doc: dict[str, Any]) -> CustomerRecord:
                 "narration": _s(r.get("Narration")),
                 "transfer_date": _s(r.get("Cheque_date")),
                 "tds_amount": r.get("TDS_Amt"),
+                "cheque_number": _s(r.get("Cheque_no")),
+                # No status field exists in the source today; read one if it ever appears.
+                "status": _s(r.get("Status") or r.get("Receipt_Status") or r.get("Transaction_Status")),
             }
             for r in _list(d.get("receipts"))
             if r.get("Amount") is not None

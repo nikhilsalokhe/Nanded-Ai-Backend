@@ -44,11 +44,21 @@ class CustomerInfo(_Base):
     floor_name: Optional[str] = None
     unit_name: Optional[str] = Field(default=None, validation_alias=AliasChoices("unit_name", "unit", "unit_no"))
     booking_date: Optional[str] = None
+    # Final_Booking_Amount in the customer collection: the total booking amount (flat price incl. GST and charges).
+    final_booking_amount: Optional[Decimal] = Field(
+        default=None, validation_alias=AliasChoices("final_booking_amount", "Final_Booking_Amount", "booking_amount")
+    )
 
     @field_validator("project_name", "building_name", "wing_name", "floor_name", "unit_name", "booking_date", mode="before")
     @classmethod
     def _strip(cls, v: Any) -> Optional[str]:
         return _blank_to_none(v)
+
+    @field_validator("final_booking_amount", mode="before")
+    @classmethod
+    def _amount(cls, v: Any) -> Optional[Decimal]:
+        result = _to_decimal(v)
+        return result if result is not None and result > 0 else None  # 0 / blank = not recorded
 
 
 class BreakupItem(_Base):
@@ -110,6 +120,8 @@ class Receipt(_Base):
     transfer_date: Optional[str] = None
     utr_number: Optional[str] = Field(default=None, validation_alias=AliasChoices("utr_number", "utr_no", "utr"))
     tds_amount: Optional[Decimal] = None
+    cheque_number: Optional[str] = None
+    status: Optional[str] = None  # transaction status, when the source records one (it does not today)
 
     @field_validator("amount", mode="before")
     @classmethod
@@ -212,6 +224,8 @@ class CustomerRecord(_Base):
     payment_schedules: list[ScheduleEntry] = []
     demands: list[dict[str, Any]] = []
     receipts: list[Receipt] = []
+    excluded_receipts: int = 0  # source entries without an amount: left out, never counted as zero
+    excluded_demands: int = 0
     customer_documents: list[dict[str, Any]] = []
     maintenance_records: list[dict[str, Any]] = []
     support_tickets: list[dict[str, Any]] = []

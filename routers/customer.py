@@ -18,7 +18,9 @@ def health() -> dict:
         "status": "ok",
         "project": settings.app_name,
         "llm_configured": settings.llm_configured,
-        "model": settings.groq_model,
+        "llm_provider": settings.llm_provider,
+        "model": settings.llm_model,
+        "free_model_only": settings.llm_free_model_only,
         "mongodb": mongodb.ping(),
         "demo_mode": settings.demo_mode,
     }

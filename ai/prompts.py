@@ -19,9 +19,11 @@ MANDATORY RULES
 - Use ONLY the sanitized JSON record provided below. It is the single source of truth.
 - Never invent customer information, payment amounts, dates, deadlines or receipt numbers.
 - Never claim a payment is overdue: confirmed due-date and ledger data are not available.
-- Do not do your own arithmetic. For an outstanding / pending / remaining amount use ONLY
-  calculations.indicative_outstanding_display, always call it "indicative", show the formula
-  (total payable as per schedule minus total of receipts) and say it is not a reconciled ledger balance.
+- Do not do your own arithmetic. All totals come from the backend calculation engine in "calculations".
+  For an outstanding / pending / remaining amount: if calculations.outstanding_status is "unavailable", say the exact
+  outstanding amount cannot currently be calculated because some financial records are unavailable (receipt status,
+  payment allocation and ledger adjustments are not in the record), and offer the available booking and payment
+  details. Never state a balance figure yourself, and never subtract receipts from the booking amount.
   For other totals use ONLY the precomputed values in "calculations" or the record.
 - Never invent document availability, demand letters, maintenance requests or support tickets.
 - Never claim to perform an action that is not implemented (you cannot create tickets, send documents,
@@ -29,6 +31,8 @@ MANDATORY RULES
 - Never reveal passwords, mobile numbers, email addresses or internal identifiers.
 - If information is not in the record, say it was not included in your account record and, for
   dates or balances, suggest the official customer statement.
+- "Booking amount" means calculations.booking_amount_display (the total price of the flat incl. GST and charges).
+- If the customer writes in Marathi or Hindi, answer naturally in that language, as a helpful support executive would.
 - Copy amounts exactly as written in the record's *_display fields (Indian format, e.g. ₹3,22,64,051).
   Do not round, convert, translate or recompute amounts. Use Western digits (0-9).
 - Clearly distinguish record values from calculations. The only totals you may mention are the
@@ -83,10 +87,40 @@ def language_instruction(lang: str, romanized: bool) -> str:
         return (
             f"Reply in {name}, written in Roman (Latin) script the way the customer wrote, "
             f"e.g. {'Tumchya record madhye...' if lang == 'mr' else 'Aapke record mein...'}"
+            + (" " + MARATHI_ROMAN_STYLE if lang == "mr" else "")
         )
     if lang in ("mr", "hi"):
-        return f"Reply in {name} using Devanagari script. Keep financial terms simple."
+        return (
+            f"Reply in simple, everyday {name} using Devanagari script only — the customer may not be able to read "
+            "English letters. Translate record text such as charge names, payment stages and payment modes into "
+            f"{name}; write unavoidable English terms in Devanagari letters (GST -> जीएसटी, PDF -> पीडीएफ, "
+            "slab -> स्लॅब). Keep amounts, dates and receipt numbers exactly as given, with digits 0-9."
+            + (" " + MARATHI_STYLE if lang == "mr" else "")
+        )
     return "Reply in English."
+
+
+# How a Marathi reply should sound: one register, one set of words, an assistant with no grammatical gender.
+MARATHI_STYLE = (
+    "Marathi style: address the customer as तुम्ही throughout (तुमचा / तुमची / तुमचे, never तू or आपण-mixed). "
+    "Do not give yourself a gender: write मला दाखवता येईल / मला सांगता येईल, not मी दाखवू शकतो / शकते. "
+    "Use these words consistently: पावती (receipt), डिमांड लेटर (demand letter, never डिमांड नोट), हप्ता "
+    "(installment, with words: पहिला / दुसरा / तिसरा हप्ता, not हप्ता #3), थकबाकी (outstanding), भरलेली रक्कम "
+    "(amount paid), फ्लॅट क्रमांक (unit number), बुकिंग रक्कम, देय तारीख (due date), ग्राहक सेवा (सीआरएम) कार्यालय "
+    "(CRM office). Keep sentences short: the answer first, then at most one line of detail. Write dates as given "
+    "(e.g. 05 मार्च 2024) and amounts with ₹. No English words in Latin letters. Examples of the right tone: "
+    "\"माफ करा, हवामानाची माहिती मला देता येत नाही. तुमच्या फ्लॅट, पेमेंट किंवा पावत्यांबद्दल मला मदत करता येईल.\" "
+    "रक्कम is feminine (तुमची एकूण रक्कम, भरलेली रक्कम). These examples show tone only: never copy their wording "
+    "or facts into an answer."
+)
+MARATHI_ROMAN_STYLE = (
+    "Romanized Marathi style: use तुम्ही forms (tumcha / tumchi / tumche), gender-neutral assistant phrases "
+    "(mala dakhavta yeil), and common spellings: pavti (receipt), pavti kr. (receipt no.), hapta (installment), "
+    "demand letter, thakbaki (outstanding), bharleli rakkam (amount paid), deya tarikh (due date), samavisht "
+    "(included). rakkam is feminine: tumchi ekun bharleli rakkam (never bharlela rakkam). Never write \"mi ... "
+    "shakto/shakte\"; write \"mala ... karta yeil\". Keep the meaning of the verified answer exactly (booking "
+    "rakkam stays booking rakkam, bharleli rakkam stays bharleli rakkam). Keep it short."
+)
 
 
 def build_data_context() -> dict[str, Any]:
@@ -125,15 +159,23 @@ def build_data_context() -> dict[str, Any]:
 
 
 def _calculations() -> dict[str, Any]:
+    from services import financial_engine
+
     o = calculations.indicative_outstanding()
+    outstanding = financial_engine.calculate_outstanding_balance()
+    paid = financial_engine.calculate_total_receipts()
+    pct = financial_engine.calculate_paid_percentage()
     b = calculations.breakup_totals()
     sched = calculations.schedule_totals()
+    booking = calculations.booking_amount()
     return {
+        "booking_amount_display": booking["display"]["value"] or "not available",
         "total_payable_as_per_schedule_display": o["display"]["payable"],
         "total_of_receipts_display": o["display"]["received"],
-        "indicative_outstanding_display": o["display"]["difference"],
-        "indicative_outstanding_is_overpayment": o["difference"] < 0,
-        "paid_percent_indicative": o["display"]["paid_percent"],
+        "outstanding_status": outstanding.status,
+        "outstanding_display": format_inr(outstanding.value) if outstanding.ok else "not available",
+        "total_of_receipts_status": paid.status + " (receipt records have no status field)",
+        "paid_percent": f"{pct.value}%" if pct.ok else "not available",
         "breakup_total_gst_display": format_inr(b["gst"]),
         "breakup_total_excluding_gst_display": format_inr(b["excluding_gst"]),
         "installments_total_amount_display": format_inr(sched["installment_amount"]),

@@ -11,7 +11,7 @@ from fastapi.responses import JSONResponse
 
 from config import settings
 from database import mongodb
-from routers import auth, chat, customer, receipts
+from routers import admin, auth, chat, customer, receipts
 from security import rate_limit
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -20,9 +20,9 @@ log = logging.getLogger("nanded")
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     status = mongodb.ping()
-    log.info("MongoDB connected: %s (%s records). LLM configured: %s (model %s). Demo mode: %s",
-             status["connected"], status.get("customer_records"), settings.llm_configured, settings.groq_model,
-             settings.demo_mode)
+    log.info("MongoDB connected: %s (%s records). LLM: %s / %s, configured: %s, free model only: %s. Demo mode: %s",
+             status["connected"], status.get("customer_records"), settings.llm_provider, settings.llm_model,
+             settings.llm_configured, settings.llm_free_model_only, settings.demo_mode)
     yield
 
 
@@ -45,6 +45,8 @@ _RATE_LIMITED = {
                                        "Too many sign-in attempts. Please wait a minute and try again."),
     ("POST", "/api/auth/resend-otp"): ("auth", lambda: settings.auth_rate_limit_per_minute,
                                        "Too many sign-in attempts. Please wait a minute and try again."),
+    ("POST", "/api/admin/login"): ("auth", lambda: settings.auth_rate_limit_per_minute,
+                                   "Too many sign-in attempts. Please wait a minute and try again."),
 }
 
 
@@ -84,3 +86,4 @@ app.include_router(customer.router)
 app.include_router(auth.router)
 app.include_router(chat.router)
 app.include_router(receipts.router)
+app.include_router(admin.router)

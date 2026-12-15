@@ -8,7 +8,7 @@ from pypdf import PdfReader
 
 import ai.chat_service as chat_service
 from ai import intents as I
-from ai.groq_client import LLMUnavailable
+from ai.llm_client import LLMUnavailable
 from main import app
 from services import customer_service
 from services.pdf_service import amount_in_words, demand_figures
@@ -220,7 +220,7 @@ def test_amount_in_words(value, words):
 def test_demand_pdf_chat_and_download(with_demand):
     [item] = items(ask("Send me my demand letter"))
     assert item["url"] == "/api/demands/156241/download"
-    assert item["amount_display"] == "₹16,87,319"
+    assert item["amount_display"] == "₹16,87,319.00"
 
     r = client.get(item["url"])
     assert r.status_code == 200

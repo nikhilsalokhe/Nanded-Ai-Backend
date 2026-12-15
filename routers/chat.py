@@ -97,3 +97,18 @@ async def edit_message(conversation_id: str, message_id: str, body: EditRequest,
 def delete_conversation(conversation_id: str, customer: CustomerSession = Depends(require_customer)) -> None:
     if not conversations.delete(customer.sale_id, conversation_id):
         raise HTTPException(status_code=404, detail="Conversation not found.")
+
+
+class FeedbackRequest(BaseModel):
+    helpful: bool
+
+
+@router.post("/conversations/{conversation_id}/messages/{message_id}/feedback")
+def message_feedback(conversation_id: str, message_id: str, body: FeedbackRequest,
+                     customer: CustomerSession = Depends(require_customer)) -> dict:
+    """The customer marks an answer helpful / not helpful. Only their own conversations can be marked."""
+    conv = _owned(customer, conversation_id)
+    message = conversations.feedback(conv, message_id, body.helpful)
+    if message is None:
+        raise HTTPException(status_code=404, detail="Message not found.")
+    return message

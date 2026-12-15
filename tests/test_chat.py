@@ -3,7 +3,7 @@ from fastapi.testclient import TestClient
 
 import ai.chat_service as chat_service
 from ai import intents as I
-from ai.groq_client import LLMUnavailable
+from ai.llm_client import LLMUnavailable
 from ai.language import detect_language, resolve_language
 from main import app
 from services import customer_service
@@ -82,10 +82,10 @@ def test_language_persists_without_signal():
         ("What is my registered mobile number?", I.SENSITIVE),
         ("Majha payment schedule dakhva.", I.SCHEDULE),
         ("Majhya receipt chi mahiti dya.", I.RECEIPTS),
-        ("Majha booking amount kiti aahe?", I.BREAKUP),
+        ("Majha booking amount kiti aahe?", I.BOOKING_AMOUNT),  # the amount itself, not the breakup
         ("मेरा पेमेंट शेड्यूल दिखाइए।", I.SCHEDULE),
         ("मेरी रसीद की जानकारी दीजिए।", I.RECEIPTS),
-        ("मेरी बुकिंग की जानकारी बताइए।", I.PROPERTY),
+        ("मेरी बुकिंग की जानकारी बताइए।", I.BOOKING_DETAILS),
         ("मेरी आखिरी रसीद कितने रुपये की है?", I.RECEIPT_LATEST),
         ("माझी शेवटची पावती दाखवा", I.RECEIPT_LATEST),
         ("पुढचा हप्ता कधी आहे?", I.NEXT_DUE),
@@ -167,11 +167,12 @@ def test_never_fabricates_due_date(q):
     assert "official customer statement" in body["answer"]
 
 
-def test_outstanding_is_indicative_calculation():
+def test_outstanding_is_not_invented_without_a_ledger():
     body = ask("What is my outstanding balance?")
-    assert "₹2,41,599.64" in body["answer"] and "indicative" in body["answer"]
-    note = body["blocks"][0]["data"]["note"]
-    assert "not a reconciled ledger balance" in note
+    assert body["answer"].startswith("Your exact outstanding amount cannot currently be calculated because some "
+                                     "financial records are unavailable.")
+    assert "₹2,41,599.64" not in body["answer"]
+    assert "Status: Unavailable" in body["blocks"][0]["data"]["note"]
 
 
 @pytest.mark.parametrize(

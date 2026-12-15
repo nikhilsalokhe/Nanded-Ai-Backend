@@ -7,7 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import ai.chat_service as chat_service
-from ai.groq_client import LLMUnavailable
+from ai.llm_client import LLMUnavailable
 from config import settings
 from main import app
 
@@ -112,9 +112,11 @@ def test_single_property_field(question, field, value):
 def test_outstanding_amount(q):
     body = ask(q)
     assert body["intent"] == "outstanding_balance"
-    assert inr(PAYABLE - RECEIVED) in body["answer"]  # ₹2,41,599.64
-    rows = {r["label"]: r["value"] for r in body["blocks"][0]["data"]["rows"]}
-    assert inr(PAYABLE) in rows.values() and inr(RECEIVED) in rows.values()
+    # No ledger, receipt status or allocation in the record: no balance is invented, the available figures are shown.
+    assert inr(PAYABLE - RECEIVED) not in body["answer"]  # ₹2,41,599.64 would be a guess
+    assert body["blocks"][0]["data"]["status"] == "unavailable"
+    rows = [r["value"] for r in body["blocks"][0]["data"]["rows"]]
+    assert any(inr(PAYABLE) in v for v in rows) and any(inr(RECEIVED) in v for v in rows)
 
 
 def test_paid_percentage():
@@ -262,16 +264,16 @@ def test_general_questions_show_full_section(question, block):
 
 # 7. LLM guardrail with the new balance rule ----------------------------------------------
 
-def test_llm_may_state_indicative_balance_only(monkeypatch):
+def test_llm_may_not_state_an_unverified_balance(monkeypatch):
     async def ok(*_a, **_k):
-        return "Your indicative outstanding balance is ₹2,41,599.64 (not a reconciled statement)."
+        return "Your flat is in a lovely project."
 
-    async def wrong(*_a, **_k):
-        return "Your outstanding balance is ₹3,22,64,051."
+    async def balance(*_a, **_k):
+        return "Your outstanding balance is ₹2,41,599.64."
 
     monkeypatch.setattr(chat_service, "chat_completion", ok)
     assert ask("Tell me something about my home")["source"] == "ai-assisted-demo-data"
-    monkeypatch.setattr(chat_service, "chat_completion", wrong)
+    monkeypatch.setattr(chat_service, "chat_completion", balance)  # the engine verified no balance: rejected
     assert ask("Tell me something about my home")["source"] == "assistant-guidance"
 
 
@@ -280,7 +282,7 @@ def test_llm_may_state_indicative_balance_only(monkeypatch):
     ("how much gst on infrastructure", "₹36,000"),
     ("what is due at booking?", "₹96,84,377.24"),
     ("how much tds was adjusted", "₹3,26,641"),
-    ("do I owe anything", "₹2,41,599.64"),
+    ("do I owe anything", "cannot currently be calculated"),
     ("which receipt was for stamp duty", "318900"),
     ("tell me the second receipt", "318817"),
     ("How many payments have I made?", "6 receipts"),

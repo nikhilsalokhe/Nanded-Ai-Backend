@@ -17,10 +17,11 @@ from dataclasses import dataclass, field
 from datetime import date
 from typing import Any, Optional
 
+from ai import intents as I
 from ai import query_engine
 from services import document_service
 from services.customer_service import load_record
-from services.formatting import format_date, format_inr, parse_date
+from services.formatting import format_date, format_inr, ordinal, parse_date
 from services.models import Receipt
 
 Context = dict[str, Any]
@@ -43,7 +44,8 @@ def _t(lang: str, en: str, mr: str, hi: str) -> str:
 PRONOUN = _rx(
     r"\b(it|its|it's|this|that|this one|that one|the same( one)?|same one|them|these|those|all of them)\b",
     r"\b(tyachi|tichi|tyacha|ticha|yachi|hichi|iski|uski|iska|uska|isko|usko|ise|use|yeh|woh)\b",
-    _deva("त्या सर्व", "सगळ्या", "सर्व", "इन्हें", "उन्हें", "सभी", "ती", "ते", "तो", "हे", "ही", "हा", "त्या", "तिची", "त्याची", "त्याचा", "तिचा", "हीच", "हेच", "हिची",
+    _deva("तीच", "तेच", "तोच", "त्याच", "वही", "वहीं", "उसी", "उन्हीं", "इसी",
+          "त्या सर्व", "सगळ्या", "सर्व", "इन्हें", "उन्हें", "सभी", "ती", "ते", "तो", "हे", "ही", "हा", "त्या", "तिची", "त्याची", "त्याचा", "तिचा", "हीच", "हेच", "हिची",
           "ये", "यह", "वह", "वो", "इसे", "उसे", "इसकी", "उसकी", "इसका", "उसका", "इसको", "उसको", "इस", "उस"),
 )
 ELLIPTIC_START = _rx(r"^\s*(what about|how about|and|and the|aur|ani|ani tyacha)\b", rf"^\s*({_deva('आणि', 'और')})")
@@ -61,6 +63,11 @@ ORDINALS: list[tuple[int, re.Pattern[str]]] = [
     (10, _rx(r"\b(tenth|10th)\b", _deva("दहावी", "दहावा", "दसवीं", "दसवां"))),
     (-1, _rx(r"\blast( one)?\b", _deva("शेवटची", "शेवटचा", "आखिरी", "अंतिम"))),
 ]
+# "that same receipt", "the receipt I asked about earlier", "तीच पावती", "वही रसीद"
+SAME_REF = _rx(r"\b(same|that|the one i asked|asked (about )?earlier|mentioned)\b",
+               _deva("तीच", "तेच", "तोच", "त्याच", "वही", "उसी", "याआधी", "आधी", "पहले"))
+CAN_Q = _rx(r"\b(can i|could i|may i|is it|is that|is this|whether|available)\b", r"\b(shakto|shakte|sakta|sakti)\b",
+            _deva("शकतो का", "शकते का", "शकेन का", "येईल का", "सकता", "सकती", "सकते", "उपलब्ध"))
 PREVIOUS = _rx(r"\b(previous|prior|earlier|before that|one before)\b", _deva("मागची", "मागचा", "मागील", "आधीची", "पिछली", "पिछला", "पहले वाली"))
 NEXT = _rx(r"\b(next|following|one after)\b", _deva("पुढची", "पुढचा", "पुढील", "अगली", "अगला", "बाद वाली"))
 ONE_REF = _rx(r"\b(one|ones|item|entry)\b", _deva("वाली", "वाला", "वाले"))
@@ -82,6 +89,15 @@ PURPOSE_Q = _rx(r"\b(for what|purpose|narration|description|what (was|is) it for
 TDS_Q = _rx(r"\btds\b", _deva("टीडीएस"))
 EXPLAIN_Q = _rx(r"\b(explain|meaning|what does|why|tell me (more )?about)\b", r"\b(samjav|samjha|matlab)\b",
                 _deva("समजाव", "समझा", "अर्थ", "मतलब", "क्यों"))
+
+# Questions that name their own subject; without a pronoun they are new questions, not follow-ups.
+SELF_CONTAINED = {I.BOOKING_AMOUNT, I.BOOKING_DETAILS, I.DEMAND_MISSING, I.NO_FABRICATION, I.BALANCE, I.RECEIPT_TOTAL, I.LAST_PAYMENT, I.PAYMENTS_MADE, I.PROPERTY,
+                  I.BREAKUP, I.SCHEDULE}
+
+# Account-level figures: "and what about my outstanding amount?" asks for the figure, not for the item in context.
+FINANCIAL_TOTALS = {I.BALANCE, I.RECEIPT_TOTAL, I.BOOKING_AMOUNT, I.PAID_PERCENT, I.DEMAND_TOTAL, I.COMPARE,
+                    I.PERCENT_CALC, I.CALC_DETAILS, I.SCHEDULE_CALC}
+SELF_CONTAINED = SELF_CONTAINED | {I.PAID_PERCENT, I.DEMAND_TOTAL, I.COMPARE, I.PERCENT_CALC, I.CALC_DETAILS, I.RECEIPTS}
 
 RECEIPT_NOUN = query_engine.RECEIPT_WORDS
 INSTALLMENT_NOUN = query_engine.INSTALLMENT_WORDS
@@ -114,7 +130,28 @@ def _all_receipt_ids() -> list[str]:
 
 def context_from_answer(intent: str, blocks: list[dict[str, Any]], previous: Optional[Context]) -> Optional[Context]:
     """The subject of an answer, read from the cards it shows. Answers without a subject keep the previous
-    context only when they do not move to another topic (greetings, help, explanations)."""
+    context only when they do not move to another topic (greetings, help, explanations).
+
+    The last single receipt talked about is remembered across topics ("last_receipt"), so "that same receipt"
+    still works after a question about something else."""
+    ctx = _context_of(intent, blocks, previous)
+    carried: dict[str, Any] = {}
+    last = (previous or {}).get("last_receipt")
+    if ctx and ctx.get("entity_type") == "receipt" and ctx.get("entity_id"):
+        last = ctx["entity_id"]
+    if last:
+        carried["last_receipt"] = last
+    # The last calculation shown, so "show me the calculation details" can recompute it from the record.
+    calc = next((b["data"]["calc"] for b in reversed(blocks) if b.get("type") == "facts" and (b.get("data") or {}).get("calc")),
+                (previous or {}).get("last_calc"))
+    if calc:
+        carried["last_calc"] = calc
+    if ctx is not None:
+        return {**ctx, **carried}
+    return carried or None
+
+
+def _context_of(intent: str, blocks: list[dict[str, Any]], previous: Optional[Context]) -> Optional[Context]:
     for block in blocks:
         kind, data = block.get("type"), block.get("data") or {}
         if kind == "receipt" and data.get("receipt_number"):
@@ -193,13 +230,34 @@ def _pick_from_list(q: str, ctx: Context) -> Optional[tuple[Any, int]]:
 
 
 def resolve(message: str, lang: str, ctx: Optional[Context]) -> Optional[Resolution]:
+    q = message.translate(_DEVA_DIGITS)
+    if (RECEIPT_NOUN.search(q) and SAME_REF.search(q) and not re.search(r"\b\d{5,}\b", q)
+            and not EXPLICIT_RECEIPT.search(q) and _ordinal(q) is None):
+        # "that same receipt" / "the receipt I asked about earlier": the last receipt talked about
+        current = ctx if ctx and ctx.get("entity_type") == "receipt" else None
+        last = (current or {}).get("entity_id") or (ctx or {}).get("last_receipt")
+        if last:
+            target = {**(ctx or {}), "entity_type": "receipt", "entity_id": last, "items": _all_receipt_ids()}
+            return _receipt_followup(str(last), q, lang, target, default_open=True)
+        if not ctx or not (ctx.get("entity_type") or "").startswith("receipt"):
+            text = _t(lang, "I can't find a specific receipt earlier in this conversation. Tell me the receipt number or "
+                      "date (or ask for \"my latest receipt\"), and I'll show it with its download button.",
+                      "या संभाषणात आधी कोणत्या विशिष्ट पावतीबद्दल बोलणे झाले ते मला सापडत नाही. पावती क्रमांक किंवा तारीख सांगा "
+                      "(किंवा \"माझी नवीनतम पावती\" असे विचारा), मी ती डाउनलोड बटणासह दाखवेन.",
+                      "इस बातचीत में पहले किसी खास रसीद का ज़िक्र मुझे नहीं मिला। रसीद नंबर या तारीख बताइए "
+                      "(या \"मेरी सबसे नई रसीद\" पूछें), मैं उसे डाउनलोड बटन के साथ दिखाऊँगा।")
+            return Resolution(text, [], "context_followup", ctx)
     if not ctx or not ctx.get("entity_type"):
         return None
-    q = message.translate(_DEVA_DIGITS)
     etype = ctx["entity_type"]
     if _other_subject(q, etype):
         return None
     if re.search(r"\b\d{5,}\b", q):  # names its own receipt / demand number
+        return None
+    intent = I.detect_intent(q)
+    if not PRONOUN.search(q) and not ELLIPTIC_START.search(q) and intent in SELF_CONTAINED:
+        return None
+    if not PRONOUN.search(q) and intent in FINANCIAL_TOTALS:  # "what about my outstanding amount?" is a new figure
         return None
     if RECEIPT_NOUN.search(q) and EXPLICIT_RECEIPT.search(q):  # "latest receipt", "all receipts"
         return None
@@ -259,6 +317,9 @@ def _receipt_followup(number: str, q: str, lang: str, ctx: Context, default_open
         text = _t(lang, f"Here is receipt {number} ({amount}, {date_txt}). Tap the button to view or download it.",
                   f"पावती क्र. {number} ({amount}, {date_txt}) येथे आहे. पाहण्यासाठी किंवा डाउनलोडसाठी बटणावर टॅप करा.",
                   f"रसीद सं. {number} ({amount}, {date_txt}) यहां है। देखने या डाउनलोड करने के लिए बटन दबाएं।")
+        if CAN_Q.search(q):  # "can I download it?" / "is it available for download?" — answer the question first
+            text = _t(lang, "Yes, it is available for download. ", "हो, ती डाउनलोड करता येईल. ",
+                      "हाँ, यह डाउनलोड के लिए उपलब्ध है। ") + text
         return Resolution(text, [{"type": "documents", "data": {"items": [document_service.receipt_download(r, lang)]}}],
                           "receipt_pdf", {**ctx, "intent": "receipt_pdf"})
     field_answers = [
@@ -279,9 +340,10 @@ def _receipt_followup(number: str, q: str, lang: str, ctx: Context, default_open
         (AMOUNT_Q, lambda: _t(lang, f"Receipt {number} is for {amount}.", f"पावती क्र. {number} ची रक्कम {amount} आहे.",
                               f"रसीद सं. {number} की राशि {amount} है।")),
     ]
-    for pattern, build in field_answers:
-        if pattern.search(q):
-            return Resolution(build(), [query_engine._receipt_card(r, lang)], "receipt_followup", {**ctx, "intent": "receipt_followup"})
+    asked = [build() for pattern, build in field_answers if pattern.search(q)]  # "its date and amount": both
+    if asked:
+        return Resolution(" ".join(asked), [query_engine._receipt_card(r, lang)], "receipt_followup",
+                          {**ctx, "intent": "receipt_followup"})
     if default_open or PRONOUN.search(q):
         text = _t(lang, f"Receipt {number}: {amount} on {date_txt} ({r.narration or '—'}).",
                   f"पावती क्र. {number}: {amount}, दिनांक {date_txt} ({r.narration or '—'}).",
@@ -304,8 +366,8 @@ def _download_list(kind: str, ctx: Context, lang: str) -> Optional[Resolution]:
     if not downloads:
         return None
     text = _t(lang, f"Here are the {len(downloads)} documents from that list. Tap View PDF or Download on the one you need.",
-              f"त्या यादीतील {len(downloads)} दस्तऐवज येथे आहेत. हवा तो View PDF किंवा Download वर टॅप करा.",
-              f"उस सूची के {len(downloads)} दस्तावेज़ यहां हैं। जो चाहिए उस पर View PDF या Download दबाएं।")
+              f"मागील यादीतील {len(downloads)} पीडीएफ येथे आहेत. हवी ती उघडण्यासाठी ‘पीडीएफ पहा’ किंवा जतन करण्यासाठी ‘पीडीएफ डाउनलोड करा’ वर टॅप करा.",
+              f"पिछली सूची की {len(downloads)} पीडीएफ यहां हैं। जो चाहिए उस पर ‘पीडीएफ देखें’ या ‘पीडीएफ डाउनलोड करें’ दबाएं।")
     return Resolution(text, [{"type": "documents", "data": {"items": downloads}}], f"{kind}_pdf", ctx)
 
 
@@ -323,26 +385,26 @@ def _installment_followup(position: int, q: str, lang: str, ctx: Context, defaul
     if DOWNLOAD.search(q):
         text = _t(lang, "There is no separate document for a schedule installment. If a demand note was raised for it, "
                         "ask \"show my demand notes\" to download it.",
-                  "शेड्यूलमधील हप्त्यासाठी स्वतंत्र दस्तऐवज नाही. त्यासाठी डिमांड नोट निघाली असल्यास \"माझ्या डिमांड नोट्स दाखवा\" असे विचारा.",
-                  "शेड्यूल की किस्त के लिए अलग दस्तावेज़ नहीं है। यदि इसका डिमांड नोट बना है, तो \"मेरे डिमांड नोट दिखाइए\" पूछें।")
+                  "वेळापत्रकातील हप्त्यासाठी वेगळे कागदपत्र नसते. त्या हप्त्यासाठी डिमांड लेटर निघाले असल्यास \"माझी डिमांड लेटर दाखवा\" असे विचारा.",
+                  "शेड्यूल की किस्त के लिए अलग दस्तावेज़ नहीं है। यदि इसका डिमांड लेटर बना है, तो \"मेरे डिमांड लेटर दिखाइए\" पूछें।")
         return Resolution(text, card, "installment_followup", ctx)
     if GST_Q.search(q):
         text = _t(lang, f"GST on installment #{position} ({label}) is {format_inr(e.gst)}.",
-                  f"हप्ता #{position} ({label}) वरील GST {format_inr(e.gst)} आहे.",
-                  f"किस्त #{position} ({label}) पर GST {format_inr(e.gst)} है।")
+                  f"{ordinal(position, 'mr')} हप्ता ({label}) — त्यावरील जीएसटी {format_inr(e.gst)} आहे.",
+                  f"{ordinal(position, 'hi')} किस्त ({label}) पर जीएसटी {format_inr(e.gst)} है।")
         return Resolution(text, card, "installment_followup", ctx)
     if DUE_Q.search(q) or DATE_Q.search(q):
         due = format_date(e.due_date, lang)
         sched = format_date(e.schedule_date, lang)
         na = _t(lang, "not available", "उपलब्ध नाही", "उपलब्ध नहीं")
         text = _t(lang, f"Installment #{position} ({label}): schedule date {sched or na}, due date {due or na}.",
-                  f"हप्ता #{position} ({label}): शेड्यूल तारीख {sched or na}, देय तारीख {due or na}.",
-                  f"किस्त #{position} ({label}): शेड्यूल तिथि {sched or na}, देय तिथि {due or na}।")
+                  f"{ordinal(position, 'mr')} हप्ता ({label}): वेळापत्रकातील तारीख {sched or na}, भरण्याची अंतिम तारीख {due or na}.",
+                  f"{ordinal(position, 'hi')} किस्त ({label}): शेड्यूल तिथि {sched or na}, देय तिथि {due or na}।")
         return Resolution(text, card, "installment_followup", ctx)
     if AMOUNT_Q.search(q):
         text = _t(lang, f"Installment #{position} ({label}) is {format_inr(e.amount)} + GST {format_inr(e.gst)}.",
-                  f"हप्ता #{position} ({label}): {format_inr(e.amount)} + GST {format_inr(e.gst)}.",
-                  f"किस्त #{position} ({label}): {format_inr(e.amount)} + GST {format_inr(e.gst)}।")
+                  f"{ordinal(position, 'mr')} हप्ता ({label}): {format_inr(e.amount)} + जीएसटी {format_inr(e.gst)}.",
+                  f"{ordinal(position, 'hi')} किस्त ({label}): {format_inr(e.amount)} + जीएसटी {format_inr(e.gst)}।")
         return Resolution(text, card, "installment_followup", ctx)
     if EXPLAIN_Q.search(q):  # let the normal explanation flow handle it, with this installment named
         return Resolution("", [], "installment_followup", ctx, rewrite=f"Explain installment {position}")
@@ -367,31 +429,31 @@ def _demand_followup(key: str, q: str, lang: str, ctx: Context, default_open: bo
     total = format_inr(figures["total_payable"])
     if DOWNLOAD.search(q):
         text = _t(lang, f"Here is demand note {d.ref_no or key}. Tap the button to view or download it.",
-                  f"डिमांड नोट {d.ref_no or key} येथे आहे. पाहण्यासाठी किंवा डाउनलोडसाठी बटणावर टॅप करा.",
-                  f"डिमांड नोट {d.ref_no or key} यहां है। देखने या डाउनलोड करने के लिए बटन दबाएं।")
+                  f"डिमांड लेटर {d.ref_no or key} येथे आहे. पाहण्यासाठी किंवा डाउनलोडसाठी बटणावर टॅप करा.",
+                  f"डिमांड लेटर {d.ref_no or key} यहां है। देखने या डाउनलोड करने के लिए बटन दबाएं।")
         return Resolution(text, block, "demand_pdf", ctx)
     if DUE_Q.search(q):
         due = format_date(d.due_date, lang) or _t(lang, "not available", "उपलब्ध नाही", "उपलब्ध नहीं")
         text = _t(lang, f"The due date on demand note {d.ref_no or key} is {due}.",
-                  f"डिमांड नोट {d.ref_no or key} ची देय तारीख {due} आहे.",
-                  f"डिमांड नोट {d.ref_no or key} की देय तिथि {due} है।")
+                  f"डिमांड लेटर {d.ref_no or key} ची देय तारीख {due} आहे.",
+                  f"डिमांड लेटर {d.ref_no or key} की देय तिथि {due} है।")
         return Resolution(text, block, "demand_followup", ctx)
     if DATE_Q.search(q):
         dd = format_date(d.demand_date, lang) or "—"
-        text = _t(lang, f"Demand note {d.ref_no or key} is dated {dd}.", f"डिमांड नोट {d.ref_no or key} ची तारीख {dd} आहे.",
-                  f"डिमांड नोट {d.ref_no or key} की तारीख {dd} है।")
+        text = _t(lang, f"Demand note {d.ref_no or key} is dated {dd}.", f"डिमांड लेटर {d.ref_no or key} ची तारीख {dd} आहे.",
+                  f"डिमांड लेटर {d.ref_no or key} की तारीख {dd} है।")
         return Resolution(text, block, "demand_followup", ctx)
     if GST_Q.search(q):
         text = _t(lang, f"GST on demand note {d.ref_no or key} is {format_inr(figures['tax'])}.",
-                  f"डिमांड नोट {d.ref_no or key} वरील GST {format_inr(figures['tax'])} आहे.",
-                  f"डिमांड नोट {d.ref_no or key} पर GST {format_inr(figures['tax'])} है।")
+                  f"डिमांड लेटर {d.ref_no or key} वरील GST {format_inr(figures['tax'])} आहे.",
+                  f"डिमांड लेटर {d.ref_no or key} पर GST {format_inr(figures['tax'])} है।")
         return Resolution(text, block, "demand_followup", ctx)
     if AMOUNT_Q.search(q) or default_open or PRONOUN.search(q):
         text = _t(lang, f"Demand note {d.ref_no or key} ({d.milestone or '—'}): {format_inr(figures['basic_cost'])} + GST "
                         f"{format_inr(figures['tax'])} = {total}.",
-                  f"डिमांड नोट {d.ref_no or key} ({d.milestone or '—'}): {format_inr(figures['basic_cost'])} + GST "
+                  f"डिमांड लेटर {d.ref_no or key} ({d.milestone or '—'}): {format_inr(figures['basic_cost'])} + GST "
                   f"{format_inr(figures['tax'])} = {total}.",
-                  f"डिमांड नोट {d.ref_no or key} ({d.milestone or '—'}): {format_inr(figures['basic_cost'])} + GST "
+                  f"डिमांड लेटर {d.ref_no or key} ({d.milestone or '—'}): {format_inr(figures['basic_cost'])} + GST "
                   f"{format_inr(figures['tax'])} = {total}।")
         return Resolution(text, block, "demand_followup", ctx)
     return None
