@@ -84,6 +84,24 @@ def find_customers(project: str, building: str, floor: str, unit: str) -> list[d
     return matches
 
 
+def _unit_norm(name: str) -> str:
+    """Typed unit numbers are matched loosely: case, spaces and dashes are ignored ("a 101" == "A-101")."""
+    return re.sub(r"[\s\-_/]", "", name).upper()
+
+
+def find_customers_by_unit(project: str, unit: str) -> list[dict[str, Any]]:
+    """Customer documents in `project` whose unit matches a typed unit number (password excluded)."""
+    wanted = _unit_norm(unit)
+    if not wanted:
+        return []
+    matches = []
+    for doc in mongodb.customers().find({"ProjectName": project}, mongo_adapter.CUSTOMER_PROJECTION):
+        p = mongo_adapter.property_of(doc)
+        if p["unit"] and _unit_norm(p["unit"]) == wanted:
+            matches.append(doc)
+    return matches
+
+
 def load_customer(sale_id: int) -> Optional[CustomerRecord]:
     doc = mongodb.customers().find_one({"SaleId": sale_id}, mongo_adapter.CUSTOMER_PROJECTION)
     return mongo_adapter.to_record(doc) if doc else None

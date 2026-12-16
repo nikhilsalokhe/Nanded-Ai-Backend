@@ -281,3 +281,28 @@ def test_floor_rules_for_row_houses():
                   json={"project": PROJECT, "building": "A", "unit": "A-101"}).status_code == 422
     # unit from another project is rejected
     assert c.post("/api/auth/verify-property", json={**ROW, "unit": "A-101"}).status_code == 422
+
+
+# --- sign in with project + typed unit number ---------------------------------------
+
+
+def test_sign_in_with_project_and_unit_only():
+    c = new_client()
+    # Case, spaces and dashes in the typed unit number are ignored.
+    r = c.post("/api/auth/verify-property", json={"project": PROJECT, "unit": " a 101 "})
+    assert r.status_code == 200, r.text
+    assert r.json()["property"]["unit"] == "A-101"
+    assert c.post("/api/auth/verify-otp", json={"otp": settings.demo_otp}).status_code == 200
+
+
+def test_unknown_typed_unit_rejected():
+    r = new_client().post("/api/auth/verify-property", json={"project": PROJECT, "unit": "Z-999"})
+    assert r.status_code == 404
+
+
+def test_typed_shared_unit_needs_extra_detail():
+    c = new_client()
+    r = c.post("/api/auth/verify-property", json={"project": PROJECT, "unit": "A-202"})
+    assert r.json()["status"] == "needs_verification"
+    r = c.post("/api/auth/verify-property", json={"project": PROJECT, "unit": "A-202", "mobile_last4": "0005"})
+    assert r.status_code == 200, r.text

@@ -49,7 +49,8 @@ class PropertySelection(BaseModel):
     model_config = {"str_strip_whitespace": True}
 
     project: str = Field(min_length=1, max_length=200)
-    building: str = Field(min_length=1, max_length=200)
+    # Omit building (and floor) to sign in with project + typed unit number only.
+    building: Optional[str] = Field(default=None, min_length=1, max_length=200)
     floor: str = Field(default="", max_length=200)  # "" for projects without floors
     unit: str = Field(min_length=1, max_length=200)
     mobile_last4: Optional[str] = Field(default=None, pattern=r"^\d{4}$")
@@ -77,14 +78,17 @@ def verify_property(body: PropertySelection, response: Response) -> dict:
     # Validate the chain on the server: each value must exist under the one before it.
     if body.project not in property_service.projects():
         raise HTTPException(status_code=422, detail="Please select a valid project.")
-    if body.building not in property_service.buildings(body.project):
-        raise HTTPException(status_code=422, detail="Please select a valid building.")
-    if not property_service.floor_is_valid(body.project, body.building, body.floor):
-        raise HTTPException(status_code=422, detail="Please select a valid floor.")
-    if body.unit not in property_service.units(body.project, body.building, body.floor):
-        raise HTTPException(status_code=422, detail="Please select a valid unit.")
-
-    matches = property_service.find_customers(body.project, body.building, body.floor, body.unit)
+    if body.building is None:
+        # Project + typed unit number.
+        matches = property_service.find_customers_by_unit(body.project, body.unit)
+    else:
+        if body.building not in property_service.buildings(body.project):
+            raise HTTPException(status_code=422, detail="Please select a valid building.")
+        if not property_service.floor_is_valid(body.project, body.building, body.floor):
+            raise HTTPException(status_code=422, detail="Please select a valid floor.")
+        if body.unit not in property_service.units(body.project, body.building, body.floor):
+            raise HTTPException(status_code=422, detail="Please select a valid unit.")
+        matches = property_service.find_customers(body.project, body.building, body.floor, body.unit)
     if not matches:
         raise HTTPException(status_code=404, detail="No customer account was found for this unit.")
     if len(matches) > 1:
