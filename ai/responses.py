@@ -5,6 +5,7 @@ frontend renders as cards/tables. Texts exist in English, Marathi and Hindi.
 """
 from __future__ import annotations
 
+from decimal import Decimal
 from typing import Any, Callable
 
 from ai import intents as I
@@ -101,29 +102,30 @@ def schedule_answer(lang: str) -> Answer:
         f"आपके रिकॉर्ड में पेमेंट शेड्यूल की {s['count']} प्रविष्टियां हैं — {s['installment_count']} एग्रीमेंट-वैल्यू "
         f"किस्तें और {s['charge_count']} अन्य शुल्क।",
     ) + due_note
+    ti, tc = s["totals"]["installments"], s["totals"]["charges"]
+    text += " " + _t(
+        lang,
+        f"GST recorded: {ti['gst_display']} on installments and {tc['gst_display']} on other charges.",
+        f"नोंदवलेला जीएसटी: हप्त्यांवर {ti['gst_display']} आणि इतर शुल्कांवर {tc['gst_display']}.",
+        f"दर्ज जीएसटी: किस्तों पर {ti['gst_display']} और अन्य शुल्कों पर {tc['gst_display']}।",
+    )
+    if not Decimal(ti["gst"]) and s["installment_count"]:
+        text += " " + _t(
+            lang,
+            "Your record has no GST on the agreement-value installments; please confirm GST with the CRM office.",
+            "तुमच्या रेकॉर्डमध्ये करार-मूल्य हप्त्यांवर जीएसटी नोंदवलेला नाही; कृपया सीआरएम कार्यालयाकडून जीएसटीची खात्री करा.",
+            "आपके रिकॉर्ड में एग्रीमेंट-वैल्यू किस्तों पर जीएसटी दर्ज नहीं है; कृपया सीआरएम कार्यालय से जीएसटी की पुष्टि करें।",
+        )
     return text, [{"type": "payment_schedule", "data": s}]
 
 
 def next_due_answer(lang: str) -> Answer:
-    dates = payment_service.get_confirmed_due_dates()
-    text = _t(
-        lang,
-        "The confirmed due date is not available in your account record.",
-        "निश्चित देय तारीख तुमच्या रेकॉर्डमध्ये उपलब्ध नाही.",
-        "पुष्टि की गई देय तिथि आपके रिकॉर्ड में उपलब्ध नहीं है।",
-    ) + " " + OFFICIAL_STATEMENT[lang]
-    if dates:
-        # Due dates exist in the record, but without ledger data we still never claim which is "next" or overdue.
-        text = _t(
-            lang,
-            "Your record lists due dates on some schedule entries (shown in your payment schedule), but "
-            "payment status cannot be confirmed from your account record.",
-            "तुमच्या रेकॉर्डमधील काही नोंदींवर देय तारखा आहेत (पेमेंट शेड्यूलमध्ये दाखवल्या आहेत), पण "
-            "पेमेंटची स्थिती तुमच्या रेकॉर्डवरून निश्चित करता येत नाही.",
-            "आपके रिकॉर्ड की कुछ प्रविष्टियों में देय तिथियां हैं (पेमेंट शेड्यूल में दिखाई गई हैं), लेकिन "
-            "भुगतान की स्थिति आपके रिकॉर्ड से पुष्टि नहीं की जा सकती।",
-        ) + " " + OFFICIAL_STATEMENT[lang]
-    return text, [_notice(text)]
+    """Next payment: the first installment the recorded receipts don't fully cover, with its recorded due date."""
+    from ai import calc_answers
+    from services import financial_engine
+
+    text, blocks = calc_answers.render(financial_engine.calculate_next_due(), lang)
+    return text + " " + OFFICIAL_STATEMENT[lang], blocks
 
 
 def balance_answer(lang: str) -> Answer:

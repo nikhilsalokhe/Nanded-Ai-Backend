@@ -121,6 +121,16 @@ def test_demand_followup(c):
     assert "15 Feb 2024" in chat.say("what is its due date?")["answer"]
 
 
+def test_next_payment_after_a_list_is_a_new_question(c):
+    # "next" here means the next payment, not the next item of the list just shown.
+    chat = Chat(c)
+    chat.say("Show my demand notes")
+    body = chat.say("What is my next payment date?")
+    assert body["intent"] == "next_due"
+    assert "Which one do you mean" not in body["answer"]
+    assert body["answer"].startswith("Your next payment is due on 14 Jan 2024: installment 4 of 4")
+
+
 def test_marathi_and_hindi_followups(c):
     chat = Chat(c)
     chat.say("माझी शेवटची पावती दाखवा")

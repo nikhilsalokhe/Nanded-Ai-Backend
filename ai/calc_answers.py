@@ -53,6 +53,7 @@ TITLES = {
     "booking_total": ("Total booking amount", "एकूण बुकिंग रक्कम", "कुल बुकिंग राशि"),
     "total_payable": ("Total payable", "एकूण देय रक्कम", "कुल देय राशि"),
     "outstanding_balance": ("Outstanding amount", "थकबाकी रक्कम", "बकाया राशि"),
+    "next_due": ("Next payment", "पुढील पेमेंट", "अगला भुगतान"),
     "paid_percentage": ("Percentage paid", "भरलेली टक्केवारी", "भुगतान का प्रतिशत"),
     "demand_total": ("Demanded amount", "डिमांड रक्कम", "डिमांड राशि"),
     "payment_schedule": ("Payment schedule total", "पेमेंट शेड्यूलची बेरीज", "पेमेंट शेड्यूल का योग"),
@@ -76,6 +77,11 @@ LINES = {
     "total_receipts": ("Total paid (receipts)", "एकूण भरलेले (पावत्या)", "कुल भुगतान (रसीदें)"),
     "credited": ("Payments credited", "जमा झालेली पेमेंट्स", "जमा भुगतान"),
     "outstanding": ("Outstanding", "थकबाकी", "बकाया"),
+    "installment_amount": ("Installments (amount)", "हप्ते (रक्कम)", "किस्तें (राशि)"),
+    "installment_gst": ("GST on installments", "हप्त्यांवरील जीएसटी", "किस्तों पर जीएसटी"),
+    "installments_through": ("Installments up to this one (amount + GST)", "या हप्त्यापर्यंतचे हप्ते (रक्कम + जीएसटी)",
+                             "इस किस्त तक की किस्तें (राशि + जीएसटी)"),
+    "remaining_on_installment": ("Remaining on this installment", "या हप्त्याची उरलेली रक्कम", "इस किस्त की शेष राशि"),
     "paid_percent": ("Paid", "भरलेले", "भुगतान"),
     "remaining_percent": ("Not yet covered by receipts", "पावत्यांनी न भरलेला भाग", "रसीदों से शेष भाग"),
     "demand_amount": ("Demand", "डिमांड", "डिमांड"),
@@ -107,6 +113,14 @@ FORMULAS = {
     "outstanding": ("Outstanding = verified total payable − verified payments credited",
                     "थकबाकी = पडताळलेली एकूण देय रक्कम − पडताळलेली जमा पेमेंट्स",
                     "बकाया = सत्यापित कुल देय − सत्यापित जमा भुगतान"),
+    "outstanding_installments": (
+        "Outstanding = installments (amount + GST) − all recorded receipts, not below zero; other charges not included",
+        "थकबाकी = हप्ते (रक्कम + जीएसटी) − सर्व नोंदवलेल्या पावत्या, शून्याखाली नाही; इतर शुल्क समाविष्ट नाहीत",
+        "बकाया = किस्तें (राशि + जीएसटी) − सभी दर्ज रसीदें, शून्य से कम नहीं; अन्य शुल्क शामिल नहीं"),
+    "next_due": (
+        "Next payment = the first installment, in schedule order, that the total of your receipts does not fully cover",
+        "पुढील पेमेंट = शेड्यूलच्या क्रमाने, पावत्यांच्या एकूण रकमेने पूर्ण न भरलेला पहिला हप्ता",
+        "अगला भुगतान = शेड्यूल के क्रम में, रसीदों के कुल से पूरी न भरी गई पहली किस्त"),
     "paid_percent": ("Percentage paid = receipts ÷ total payable × 100; not yet covered = 100 − percentage paid",
                      "भरलेली टक्केवारी = पावत्या ÷ एकूण देय × 100; उरलेला भाग = 100 − भरलेली टक्केवारी",
                      "भुगतान प्रतिशत = रसीदें ÷ कुल देय × 100; शेष भाग = 100 − भुगतान प्रतिशत"),
@@ -185,6 +199,17 @@ WARNINGS = {
     "no_ledger_adjustments": ("The record has no ledger of adjustments, interest, refunds or credits.",
                               "रेकॉर्डमध्ये समायोजन, व्याज, परतावा किंवा क्रेडिट यांचे लेजर नाही.",
                               "रिकॉर्ड में समायोजन, ब्याज, रिफंड या क्रेडिट का लेजर नहीं है।"),
+    "other_charges_excluded": (
+        "Only the agreement-value installments are counted; other charges (stamp duty, registration, maintenance and "
+        "similar) are not included.",
+        "फक्त करार मूल्याचे हप्ते मोजले आहेत; इतर शुल्क (स्टॅम्प ड्युटी, नोंदणी, देखभाल इत्यादी) समाविष्ट नाहीत.",
+        "केवल एग्रीमेंट वैल्यू की किस्तें गिनी गई हैं; अन्य शुल्क (स्टाम्प ड्यूटी, रजिस्ट्रेशन, मेंटेनेंस आदि) शामिल नहीं हैं।"),
+    "no_receipts_counted_as_unpaid": ("Your record has no receipts, so no installment is counted as paid.",
+                                      "तुमच्या रेकॉर्डमध्ये पावत्या नाहीत, त्यामुळे कोणताही हप्ता भरलेला मानलेला नाही.",
+                                      "आपके रिकॉर्ड में रसीदें नहीं हैं, इसलिए कोई किस्त भरी हुई नहीं मानी गई।"),
+    "next_due_date_not_recorded": ("No due date is recorded for this installment yet; it falls due at its milestone.",
+                                   "या हप्त्याची देय तारीख अजून नोंदवलेली नाही; तो टप्पा पूर्ण झाल्यावर देय होईल.",
+                                   "इस किस्त की देय तिथि अभी दर्ज नहीं है; यह चरण पूरा होने पर देय होगी।"),
     "percentage_inputs_missing": ("The amounts needed for the percentage are not available.",
                                   "टक्केवारीसाठी आवश्यक रकमा उपलब्ध नाहीत.", "प्रतिशत के लिए ज़रूरी राशियां उपलब्ध नहीं हैं।"),
     "no_demands": ("Your record has no demand letters.", "तुमच्या रेकॉर्डमध्ये डिमांड लेटर्स नाहीत.",
@@ -240,6 +265,9 @@ WARNINGS = {
 
 # What the outstanding calculation needs and the record lacks (short form, for "Missing from the record: ...").
 MISSING = {
+    "no_installments": ("installment entries in the payment schedule", "पेमेंट शेड्यूलमधील हप्त्यांच्या नोंदी",
+                        "पेमेंट शेड्यूल में किस्तों की प्रविष्टियां"),
+    "no_receipts": ("receipt records", "पावत्यांच्या नोंदी", "रसीद रिकॉर्ड"),
     "payable_not_verified": ("a verified total payable amount", "पडताळलेली एकूण देय रक्कम", "सत्यापित कुल देय राशि"),
     "receipt_status_unverified": ("the status of each receipt (cancelled, reversed or bounced payments)",
                                   "प्रत्येक पावतीची स्थिती (रद्द झालेली किंवा बाउन्स झालेली पेमेंट्स)",
@@ -458,25 +486,40 @@ def _booking_headline(calc: fe.Calculation, lang: str) -> str:
 
 
 def _outstanding_headline(calc: fe.Calculation, lang: str) -> str:
-    if calc.ok:
-        return _t(lang, f"Your outstanding amount is {money(calc.value)}.", f"तुमची थकबाकी रक्कम {money(calc.value)} आहे.",
-                  f"आपकी बकाया राशि {money(calc.value)} है।")
-    payable: fe.Calculation = calc.extra.get("payable")
+    """Outstanding on installments: installments (amount + GST) − receipts; ₹0 with the excess when receipts are more."""
     paid: fe.Calculation = calc.extra.get("paid")
-    text = _t(lang, "Your exact outstanding amount cannot currently be calculated because some financial records are "
-              "unavailable. I can show you the available booking and payment details.",
-              "काही आर्थिक नोंदी उपलब्ध नसल्यामुळे तुमची नेमकी थकबाकी रक्कम सध्या काढता येत नाही. उपलब्ध बुकिंग आणि "
-              "पेमेंट तपशील खाली दिला आहे.",
-              "कुछ वित्तीय रिकॉर्ड उपलब्ध न होने के कारण आपकी सटीक बकाया राशि अभी गणना नहीं की जा सकती। उपलब्ध बुकिंग "
-              "और भुगतान विवरण नीचे दिया गया है।")
+    inst = calc.extra.get("installments")
+    n_inst = calc.extra.get("installment_count", 0)
+    if calc.ok:
+        n = paid.sources.get("receipts", 0)
+        basis = _t(lang, f"Your {n_inst} installments total {money(inst)} (amount + GST) and your {n} receipts total "
+                   f"{money(paid.value)}.",
+                   f"तुमच्या {n_inst} हप्त्यांची एकूण रक्कम {money(inst)} (रक्कम + जीएसटी) आहे आणि {n} पावत्यांची एकूण रक्कम "
+                   f"{money(paid.value)} आहे.",
+                   f"आपकी {n_inst} किस्तों का कुल {money(inst)} (राशि + जीएसटी) है और {n} रसीदों का कुल {money(paid.value)} है।")
+        excess = calc.extra.get("excess")
+        if excess is not None:
+            return basis + " " + _t(
+                lang, f"Your receipts are {money(excess)} more than the installments total, so no amount is outstanding "
+                f"on your installments ({money(calc.value)}).",
+                f"तुमच्या पावत्या हप्त्यांच्या एकूण रकमेपेक्षा {money(excess)} ने जास्त आहेत, त्यामुळे हप्त्यांवर कोणतीही "
+                f"थकबाकी नाही ({money(calc.value)}).",
+                f"आपकी रसीदें किस्तों के कुल से {money(excess)} अधिक हैं, इसलिए किस्तों पर कोई बकाया नहीं है "
+                f"({money(calc.value)})।")
+        return basis + " " + _t(lang, f"Your outstanding amount on installments is {money(calc.value)}.",
+                                f"तुमची हप्त्यांवरील थकबाकी रक्कम {money(calc.value)} आहे.",
+                                f"आपकी किस्तों पर बकाया राशि {money(calc.value)} है।")
+    text = _t(lang, "Your outstanding amount on installments cannot be calculated from your record.",
+              "तुमच्या रेकॉर्डवरून हप्त्यांवरील थकबाकी रक्कम काढता येत नाही.",
+              "आपके रिकॉर्ड से किस्तों पर बकाया राशि की गणना नहीं हो सकती।")
     missing = [MISSING[w] for w in calc.warnings if w in MISSING]
     if missing:
         text += " " + _t(lang, "Missing from the record: ", "रेकॉर्डमध्ये ही माहिती नाही: ", "रिकॉर्ड में यह जानकारी नहीं है: ") + \
             "; ".join(_t(lang, *m) for m in missing) + _t(lang, ".", ".", "।")
     available = []
-    if payable is not None and payable.value is not None:
-        available.append(_t(lang, f"total payable {money(payable.value)}", f"एकूण देय {money(payable.value)}",
-                            f"कुल देय {money(payable.value)}"))
+    if inst is not None:
+        available.append(_t(lang, f"installments {money(inst)} (amount + GST)", f"हप्ते {money(inst)} (रक्कम + जीएसटी)",
+                            f"किस्तें {money(inst)} (राशि + जीएसटी)"))
     if paid is not None and paid.value is not None:
         n = paid.sources.get("receipts", 0)
         available.append(_t(lang, f"receipts recorded {money(paid.value)} ({n} receipts)",
@@ -488,6 +531,54 @@ def _outstanding_headline(calc: fe.Calculation, lang: str) -> str:
                      "नेमक्या थकबाकीसाठी कृपया ग्राहक सेवा (सीआरएम) कार्यालयाकडून तुमचे खाते-विवरण (लेजर) घ्या.",
                      "सटीक बकाया राशि के लिए कृपया ग्राहक सेवा (सीआरएम) कार्यालय से अपना खाता-विवरण (लेजर) लें।")
     text += " " + _status_sentence(calc, lang)
+    return text
+
+
+def _next_due_headline(calc: fe.Calculation, lang: str) -> str:
+    """The first installment the receipts don't fully cover: its number, stage, due date and what is left on it."""
+    if not calc.ok:
+        return _t(lang, "Your record has no installments in its payment schedule, so the next payment cannot be found.",
+                  "तुमच्या रेकॉर्डच्या पेमेंट शेड्यूलमध्ये हप्ते नाहीत, त्यामुळे पुढील पेमेंट सांगता येत नाही.",
+                  "आपके रिकॉर्ड के पेमेंट शेड्यूल में किस्तें नहीं हैं, इसलिए अगला भुगतान नहीं बताया जा सकता।")
+    x = calc.extra
+    e = x["entry"]
+    if e is None:
+        return _t(lang, f"Your receipts ({money(x['paid'])}) cover all {x['count']} installments, so no installment "
+                  "payment remains.",
+                  f"तुमच्या पावत्या ({money(x['paid'])}) सर्व {x['count']} हप्ते भरून काढतात, त्यामुळे कोणताही हप्ता बाकी नाही.",
+                  f"आपकी रसीदें ({money(x['paid'])}) सभी {x['count']} किस्तें पूरी करती हैं, इसलिए कोई किस्त बाकी नहीं है।")
+    stage = (e.milestone or e.description or "").strip() or "—"
+    n, count = x["number"], x["count"]
+    if e.due_date:
+        when = format_date(e.due_date, lang)
+        text = _t(lang, f"Your next payment is due on {when}: installment {n} of {count}, “{stage}”.",
+                  f"तुमचे पुढील पेमेंट {when} रोजी देय आहे: {count} पैकी हप्ता {n}, “{stage}”.",
+                  f"आपका अगला भुगतान {when} को देय है: {count} में से किस्त {n}, “{stage}”।")
+    else:
+        text = _t(lang, f"Your next payment is installment {n} of {count}, “{stage}”; no due date is recorded for it yet.",
+                  f"तुमचे पुढील पेमेंट {count} पैकी हप्ता {n}, “{stage}” आहे; त्याची देय तारीख अजून नोंदवलेली नाही.",
+                  f"आपका अगला भुगतान {count} में से किस्त {n}, “{stage}” है; इसकी देय तिथि अभी दर्ज नहीं है।")
+    if calc.value < x["installment"] and not x["covered"]:
+        text += " " + _t(lang, f"{money(calc.value)} of its {money(x['installment'])} is still to be paid — your receipts "
+                         f"({money(x['paid'])}) cover part of it.",
+                         f"त्याच्या {money(x['installment'])} पैकी {money(calc.value)} भरायचे बाकी आहेत — तुमच्या पावत्या "
+                         f"({money(x['paid'])}) याचा काही भाग भरून काढतात.",
+                         f"इसके {money(x['installment'])} में से {money(calc.value)} अभी भरना बाकी है — आपकी रसीदें "
+                         f"({money(x['paid'])}) इसका कुछ हिस्सा पूरा करती हैं।")
+    elif calc.value < x["installment"]:
+        text += " " + _t(lang, f"{money(calc.value)} of its {money(x['installment'])} is still to be paid — your receipts "
+                         f"({money(x['paid'])}) cover the {x['covered']} installments before it and part of this one.",
+                         f"त्याच्या {money(x['installment'])} पैकी {money(calc.value)} भरायचे बाकी आहेत — तुमच्या पावत्या "
+                         f"({money(x['paid'])}) आधीचे {x['covered']} हप्ते आणि याचा काही भाग भरून काढतात.",
+                         f"इसके {money(x['installment'])} में से {money(calc.value)} अभी भरना बाकी है — आपकी रसीदें "
+                         f"({money(x['paid'])}) इससे पहले की {x['covered']} किस्तें और इसका कुछ हिस्सा पूरा करती हैं।")
+    else:
+        text += " " + _t(lang, f"Amount: {money(calc.value)}. Your receipts ({money(x['paid'])}) cover the "
+                         f"{x['covered']} installments before it.",
+                         f"रक्कम: {money(calc.value)}. तुमच्या पावत्या ({money(x['paid'])}) आधीचे {x['covered']} हप्ते "
+                         "भरून काढतात.",
+                         f"राशि: {money(calc.value)}। आपकी रसीदें ({money(x['paid'])}) इससे पहले की {x['covered']} "
+                         "किस्तें पूरी करती हैं।")
     return text
 
 
@@ -600,6 +691,7 @@ _HEADLINES = {
     "latest_receipts": _receipts_headline,
     "booking_total": _booking_headline,
     "outstanding_balance": _outstanding_headline,
+    "next_due": _next_due_headline,
     "paid_percentage": _percentage_headline,
     "demand_total": _demand_headline,
     "payment_schedule": _schedule_headline,
@@ -689,6 +781,8 @@ def recompute(spec: dict[str, Any]) -> Optional[fe.Calculation]:
         return fe.calculate_total_payable()
     if name == "outstanding_balance":
         return fe.calculate_outstanding_balance()
+    if name == "next_due":
+        return fe.calculate_next_due()
     if name == "paid_percentage":
         return fe.calculate_paid_percentage()
     if name == "demand_total":

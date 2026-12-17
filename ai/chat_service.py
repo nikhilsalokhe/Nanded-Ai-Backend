@@ -26,6 +26,7 @@ from config import settings
 from ai.prompts import build_data_context, build_messages
 from services import financial_engine
 from services.date_query import parse_date_query
+from services.formatting import format_inr
 
 log = logging.getLogger("nanded.chat")
 
@@ -43,6 +44,12 @@ _BALANCE_CLAIM = re.compile(
 )
 _BALANCE_CLAIM_AMOUNT = re.compile(
     r"(?:balance|you owe|outstanding|remaining amount|बकाया|थकबाकी|शिल्लक|शेष|baki|bakaya|shillak)[^.।\n]{0,40}?₹\s?([\d,]+(?:\.\d+)?)",
+    re.IGNORECASE,
+)
+# "next payment date", "when is my next installment", "pudhcha hapta kadhi", "अगली किस्त कब" — the next payment.
+_NEXT_PAYMENT = re.compile(
+    r"\b(next|upcoming|pudh(cha|chi|il)|agl[ia])\b[^.?!।]{0,25}\b(payment|installment|instalment|emi|hapta|kist|due|date)"
+    r"|(पुढील|पुढचा|पुढची|अगली|अगला)[^.?!।]{0,25}(पेमेंट|हप्ता|किस्त|भुगतान|देय|तारीख|तिथि)",
     re.IGNORECASE,
 )
 _OVERDUE_CLAIM = re.compile(r"\b(is|are) overdue\b|थकीत आहे|अतिदेय है", re.IGNORECASE)
@@ -315,6 +322,10 @@ async def _answer_from_plan(
     intent = PLAN_BUILDERS.get(plan.intent)
     if intent is None:
         return None
+    if plan.intent in ("installment_query", "payment_schedule", "schedule_calculation") and _NEXT_PAYMENT.search(message):
+        intent = I.NEXT_DUE  # "my next payment date" is the first unpaid installment, not the whole schedule
+        answer, blocks = responses.BUILDERS[intent](lang)
+        return ChatResult(answer, SOURCE_VERIFIED, lang, romanized, intent, blocks)
     if intent in MESSAGE_INTENTS:
         answered = _message_answer(intent, message, lang, context, plan.query)
         if answered is not None:

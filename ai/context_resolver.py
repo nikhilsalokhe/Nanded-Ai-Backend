@@ -259,6 +259,9 @@ def resolve(message: str, lang: str, ctx: Optional[Context]) -> Optional[Resolut
         return None
     if not PRONOUN.search(q) and intent in FINANCIAL_TOTALS:  # "what about my outstanding amount?" is a new figure
         return None
+    # "my next payment date" is a new question, not "the next item"; "its due date" still refers back.
+    if intent == I.NEXT_DUE and not ONE_REF.search(q) and not PRONOUN.search(q):
+        return None
     if RECEIPT_NOUN.search(q) and EXPLICIT_RECEIPT.search(q):  # "latest receipt", "all receipts"
         return None
 

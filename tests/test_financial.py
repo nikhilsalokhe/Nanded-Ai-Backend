@@ -1,5 +1,5 @@
 """Financial calculation engine: Decimal arithmetic from the signed-in customer's record, a status on every result,
-no outstanding balance without a verified ledger, and the spec's ten questions in English, Marathi and Hindi."""
+the outstanding amount counted on installments only, and the spec's ten questions in English, Marathi and Hindi."""
 from __future__ import annotations
 
 from decimal import Decimal
@@ -21,11 +21,8 @@ from tests.test_demand_dates import DEMANDS
 client = TestClient(app)
 RECORD = mongo_adapter.to_record(customer_doc(7101, "A-701", "07th Floor", "9000000071", demands=DEMANDS))
 PAID = "₹6,50,000.00"  # receipts 710101 + 710102 + 710103
-OUTSTANDING_REFUSAL = {
-    "en": "Your exact outstanding amount cannot currently be calculated because some financial records are unavailable.",
-    "mr": "काही आर्थिक नोंदी उपलब्ध नसल्यामुळे तुमची नेमकी थकबाकी रक्कम सध्या काढता येत नाही.",
-    "hi": "कुछ वित्तीय रिकॉर्ड उपलब्ध न होने के कारण आपकी सटीक बकाया राशि अभी गणना नहीं की जा सकती।",
-}
+INSTALLMENTS = "₹10,50,000.00"  # 4 agreement-value installments, amount + GST
+OUTSTANDING = "₹4,00,000.00"  # installments − receipts (other charges not included)
 
 
 @pytest.fixture(autouse=True)
@@ -78,10 +75,61 @@ def test_cancelled_and_repeated_receipts_are_excluded(record):
     assert calc.value == first.amount
 
 
-def test_outstanding_is_never_guessed(record):
+def test_outstanding_counts_installments_only(record):
     calc = fe.calculate_outstanding_balance()
-    assert calc.status == fe.UNAVAILABLE and calc.value is None
-    assert {"no_payment_allocation", "no_ledger_adjustments"} <= set(calc.warnings)
+    assert calc.status == fe.PARTIAL and calc.value == Decimal("400000")
+    assert calc.extra["installments"] == Decimal("1050000") and calc.extra["excess"] is None
+    assert {"other_charges_excluded", "no_payment_allocation", "receipt_status_unverified"} <= set(calc.warnings)
+
+
+def test_outstanding_is_zero_when_receipts_exceed_installments(record):
+    paid = fe.calculate_total_receipts().value
+    entries = [e for e in RECORD.payment_schedules if e.is_installment]
+    small = RECORD.model_copy(update={"payment_schedules": entries[:1]})
+    token = use_record(small)
+    try:
+        calc = fe.calculate_outstanding_balance()
+    finally:
+        reset_record(token)
+    first = (entries[0].amount or 0) + (entries[0].gst or 0)
+    assert first < paid
+    assert calc.value == 0 and calc.extra["excess"] == paid - first
+    assert "receipts_exceed_installments" in calc.warnings
+
+
+def test_next_due_is_first_installment_not_covered_by_receipts(record):
+    calc = fe.calculate_next_due()
+    entries = [e for e in RECORD.payment_schedules if e.is_installment]
+    paid = fe.calculate_total_receipts().value
+    running, expected = Decimal(0), None
+    for n, e in enumerate(entries, 1):
+        running += (e.amount or 0) + (e.gst or 0)
+        if running > paid:
+            expected = (n, e, running - paid)
+            break
+    n, entry, remaining = expected
+    assert calc.status == fe.PARTIAL and calc.extra["number"] == n and calc.extra["entry"] is entry
+    assert calc.value == min(remaining, (entry.amount or 0) + (entry.gst or 0))
+
+
+def test_next_due_without_receipts_is_the_first_installment(record):
+    token = use_record(RECORD.model_copy(update={"receipts": []}))
+    try:
+        calc = fe.calculate_next_due()
+    finally:
+        reset_record(token)
+    first = [e for e in RECORD.payment_schedules if e.is_installment][0]
+    assert calc.extra["number"] == 1 and calc.value == (first.amount or 0) + (first.gst or 0)
+    assert "no_receipts_counted_as_unpaid" in calc.warnings
+
+
+def test_outstanding_unavailable_without_receipts(record):
+    token = use_record(RECORD.model_copy(update={"receipts": []}))
+    try:
+        calc = fe.calculate_outstanding_balance()
+    finally:
+        reset_record(token)
+    assert calc.status == fe.UNAVAILABLE and calc.value is None and "no_receipts" in calc.warnings
 
 
 def test_gst_needs_a_rate(record):
@@ -131,8 +179,8 @@ def test_spec_questions(lang, n, question):
         assert r["intent"] == I.RECEIPT_TOTAL and PAID in answer
         assert facts(r)[0]["status"] == "partial"
     elif n in (3, 10):
-        assert r["intent"] == I.BALANCE and answer.startswith(OUTSTANDING_REFUSAL[lang])
-        assert facts(r)[0]["status"] == "unavailable"
+        assert r["intent"] == I.BALANCE and OUTSTANDING in answer and INSTALLMENTS in answer
+        assert facts(r)[0]["status"] == "partial"
     elif n == 5:
         assert r["intent"] == I.PAID_PERCENT and "%" in answer
     elif n == 6:
@@ -146,8 +194,8 @@ def test_spec_questions(lang, n, question):
         parts = [s for s in answer.split("\n\n") if s.startswith("**")]
         assert len(parts) == 4, answer
         assert "₹20,00,000.00" in parts[0] and PAID in parts[1]
-        assert OUTSTANDING_REFUSAL[lang] in parts[2] and "%" in parts[3]
-        assert [d["status"] for d in facts(r)][2] == "unavailable"
+        assert OUTSTANDING in parts[2] and "%" in parts[3]
+        assert [d["status"] for d in facts(r)][2] == "partial"
 
 
 def test_amounts_use_indian_format_with_paise():
@@ -159,7 +207,7 @@ def test_follow_up_chain_recomputes_and_shows_details():
     cid = r["conversation_id"]
     assert PAID in r["answer"]
     r = ask("What about my outstanding amount?", cid)
-    assert r["intent"] == I.BALANCE and r["answer"].startswith(OUTSTANDING_REFUSAL["en"])
+    assert r["intent"] == I.BALANCE and OUTSTANDING in r["answer"]
     r = ask("What percentage have I paid?", cid)
     assert r["intent"] == I.PAID_PERCENT
     r = ask("Show me the calculation details.", cid)

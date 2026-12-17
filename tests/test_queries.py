@@ -112,11 +112,27 @@ def test_single_property_field(question, field, value):
 def test_outstanding_amount(q):
     body = ask(q)
     assert body["intent"] == "outstanding_balance"
-    # No ledger, receipt status or allocation in the record: no balance is invented, the available figures are shown.
-    assert inr(PAYABLE - RECEIVED) not in body["answer"]  # ₹2,41,599.64 would be a guess
-    assert body["blocks"][0]["data"]["status"] == "unavailable"
-    rows = [r["value"] for r in body["blocks"][0]["data"]["rows"]]
-    assert any(inr(PAYABLE) in v for v in rows) and any(inr(RECEIVED) in v for v in rows)
+    # Counted on installments only: installments (amount + GST) − all receipts, never below zero.
+    installments = sum(D(e["amount"]) + D(e["gst"]) for e in INST)
+    assert RECEIVED > installments  # this record: receipts also paid other charges
+    assert inr(PAYABLE - RECEIVED) not in body["answer"]  # full schedule incl. other charges is never used
+    assert inr(installments) in body["answer"] and inr(RECEIVED - installments) in body["answer"]
+    data = body["blocks"][0]["data"]
+    assert data["status"] == "partial"
+    rows = [r["value"] for r in data["rows"]]
+    assert inr(RECEIVED) in rows[-2] and inr(0) in rows[-1]
+
+
+def test_schedule_shows_gst_totals():
+    body = ask("Show my payment schedule")
+    totals = next(b for b in body["blocks"] if b["type"] == "payment_schedule")["data"]["totals"]
+    inst_gst = sum(D(e["gst"]) for e in INST)
+    charge_gst = sum(D(e["gst"]) for e in SCHED if e not in INST)
+    assert totals["installments"]["gst_display"] == inr(inst_gst)
+    assert totals["charges"]["gst_display"] == inr(charge_gst)
+    assert totals["all"]["total_display"] == inr(PAYABLE)
+    assert f"GST recorded: {inr(inst_gst)} on installments and {inr(charge_gst)} on other charges." in body["answer"]
+    assert "no GST on the agreement-value installments" not in body["answer"]  # this record has installment GST
 
 
 def test_paid_percentage():
@@ -273,7 +289,7 @@ def test_llm_may_not_state_an_unverified_balance(monkeypatch):
 
     monkeypatch.setattr(chat_service, "chat_completion", ok)
     assert ask("Tell me something about my home")["source"] == "ai-assisted-demo-data"
-    monkeypatch.setattr(chat_service, "chat_completion", balance)  # the engine verified no balance: rejected
+    monkeypatch.setattr(chat_service, "chat_completion", balance)  # not the engine's figure (₹0.00): rejected
     assert ask("Tell me something about my home")["source"] == "assistant-guidance"
 
 
@@ -282,7 +298,7 @@ def test_llm_may_not_state_an_unverified_balance(monkeypatch):
     ("how much gst on infrastructure", "₹36,000"),
     ("what is due at booking?", "₹96,84,377.24"),
     ("how much tds was adjusted", "₹3,26,641"),
-    ("do I owe anything", "cannot currently be calculated"),
+    ("do I owe anything", "no amount is outstanding on your installments"),
     ("which receipt was for stamp duty", "318900"),
     ("tell me the second receipt", "318817"),
     ("How many payments have I made?", "6 receipts"),

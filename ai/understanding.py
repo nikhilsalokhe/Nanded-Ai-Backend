@@ -63,7 +63,8 @@ INTENTS: dict[str, str] = {
     "payment_schedule": "the full payment schedule / list of installments / payment plan",
     "installment_query": "a specific installment or milestone (e.g. 3rd installment, possession installment), the "
                          "number of installments, or the total of installments",
-    "next_due": "the next payment due, due date, deadline, overdue status",
+    "next_due": "the next payment / next installment to pay and its date: \"next payment date\", \"when is my next "
+                "installment due\", \"when should I pay next\", the first unpaid installment, deadline, overdue status",
     "property": "flat / property / unit details in general (project, building, unit)",
     "booking_date": "when the flat was booked (booking date)",
     "unit": "the flat / unit number only",

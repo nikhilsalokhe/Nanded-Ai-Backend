@@ -160,19 +160,42 @@ def test_romanized_marathi_falls_back_to_verified_answer_without_llm():
     assert body["source"] == "verified-demo-data"
 
 
-@pytest.mark.parametrize("q", ["When is my next installment due?", "Is any payment overdue?"])
-def test_never_fabricates_due_date(q):
+@pytest.mark.parametrize("q", ["When is my next installment due?", "Is any payment overdue?",
+                               "What is my next payment date?"])
+def test_next_due_from_schedule_and_receipts(q):
+    # Sample record: receipts (₹3,67,78,733) are more than the 6 installments, so none remains; never "overdue".
     body = ask(q)
-    assert "not available in your account record" in body["answer"]
+    assert body["intent"] == "next_due"
+    assert body["answer"].startswith("Your receipts (₹3,67,78,733.00) cover all 6 installments")
     assert "official customer statement" in body["answer"]
+    assert " is overdue" not in body["answer"] and " are overdue" not in body["answer"]
 
 
-def test_outstanding_is_not_invented_without_a_ledger():
+@pytest.mark.parametrize("message,plan_intent,expected", [
+    ("What is my next payment date?", "installment_query", "next_due"),
+    ("When is my next installment due?", "payment_schedule", "next_due"),
+    ("माझा पुढील हप्ता कधी आहे?", "installment_query", "next_due"),
+    ("Show my payment schedule", "payment_schedule", "payment_schedule"),
+])
+def test_model_reading_installments_still_answers_next_payment(message, plan_intent, expected):
+    # The live model sometimes reads "next payment date" as an installment / schedule question.
+    import asyncio
+    from ai.understanding import Plan
+
+    result = asyncio.run(chat_service.handle_chat(message, plan=Plan(plan_intent, message, False, None),
+                                                  understand=False, finish=False))
+    assert result.intent == expected
+
+
+def test_outstanding_counts_installments_only():
+    # Sample record: installments ₹3,45,87,062.64 (amount + GST), receipts ₹3,67,78,733 → receipts are more, so ₹0.
     body = ask("What is my outstanding balance?")
-    assert body["answer"].startswith("Your exact outstanding amount cannot currently be calculated because some "
-                                     "financial records are unavailable.")
-    assert "₹2,41,599.64" not in body["answer"]
-    assert "Status: Unavailable" in body["blocks"][0]["data"]["note"]
+    answer = body["answer"]
+    assert answer.startswith("Your 6 installments total ₹3,45,87,062.64 (amount + GST) and your 6 receipts total "
+                             "₹3,67,78,733.00.")
+    assert "₹21,91,670.36 more than the installments total" in answer and "(₹0.00)" in answer
+    assert "₹2,41,599.64" not in answer  # never full schedule (incl. other charges) − receipts
+    assert "Status: Partial" in body["blocks"][0]["data"]["note"]
 
 
 @pytest.mark.parametrize(

@@ -14,8 +14,9 @@ What the source data does and does not hold (checked across all 140 customers):
   customer, so the total payable is cross-checked from three places.
 - Receipts have no status field (cancelled / reversed / bounced cannot be told apart) and are not allocated to
   installments; there is no customer ledger (adjustments, interest, refunds, credits). Receipt totals are therefore
-  "partial", paid / unpaid installments cannot be determined, and the exact outstanding amount is "unavailable":
-  subtracting receipts from the booking amount would only be a guess at the ledger balance.
+  "partial" and paid / unpaid installments cannot be determined. The outstanding amount is therefore counted on
+  installments only (agreement-value installments + GST − all receipts, never below zero) and is "partial": it is
+  not a ledger balance, and other charges (stamp duty, registration, maintenance …) are not part of it.
 - No GST rate is recorded, only GST amounts. A rate is used only when the customer gives one, or shown as the rate
   implied by two recorded amounts.
 
@@ -259,29 +260,83 @@ def ledger_available() -> bool:
 
 
 def calculate_outstanding_balance() -> Calculation:
-    """Outstanding = Verified Total Payable − Verified Total Payments Credited, only when both are verified and
-    describe the same ledger. Otherwise: unavailable, with the available figures and what is missing."""
-    payable = calculate_total_payable()
+    """Outstanding on installments = Installments (Amount + GST) − all recorded receipts, never below zero.
+
+    Only the agreement-value installments of the payment schedule count; other charges (stamp duty, registration,
+    maintenance, club membership …) are left out. Receipts are not allocated to installments, so every receipt is
+    subtracted; when they add up to more than the installments, nothing is outstanding on installments (₹0) and the
+    excess is reported. "partial": receipts have no status and no allocation, so this is not a ledger balance.
+    Without installments or receipt records: unavailable (a missing figure is never taken as zero)."""
+    entries = load_record().payment_schedules
+    inst = [e for e in entries if e.is_installment]
     paid = calculate_total_receipts()
-    missing: list[str] = []
-    if payable.status != VERIFIED:
-        missing.append("payable_not_verified")
+    warnings = ["other_charges_excluded"] + [w for w in paid.warnings if w != "no_receipts"]
     if not ledger_available():
-        missing += ["receipt_status_unverified", "no_payment_allocation", "no_ledger_adjustments"]
-    lines = []
-    if payable.value is not None:
-        lines.append(Line("payable", payable.value))
-    if paid.value is not None:
-        lines.append(Line("recorded_receipts", paid.value))
-    sources = {**payable.sources, **paid.sources}
-    if missing or not paid.ok or payable.value is None:
-        return _logged(Calculation("outstanding_balance", UNAVAILABLE, None, lines=lines, formula="outstanding",
-                                   sources=sources, warnings=list(dict.fromkeys(missing + paid.warnings)),
-                                   extra={"payable": payable, "paid": paid}))
-    value = payable.value - paid.value
-    lines = [Line("payable", payable.value), Line("credited", paid.value, "−"), Line("outstanding", value, "=")]
-    return _logged(Calculation("outstanding_balance", VERIFIED, value, lines=lines, formula="outstanding",
-                               sources=sources, extra={"payable": payable, "paid": paid}))
+        warnings.append("no_payment_allocation")
+    amount, gst = _sum(e.amount or ZERO for e in inst), _sum(e.gst or ZERO for e in inst)
+    installments = amount + gst
+    lines = [Line("installment_amount", amount), Line("installment_gst", gst, "+")] if inst else []
+    sources = {"payment_schedule": len(inst), **paid.sources}
+    extra: dict[str, Any] = {"installments": installments if inst else None, "installment_count": len(inst),
+                             "installment_amount": amount, "installment_gst": gst, "paid": paid, "excess": None}
+    if not inst or not paid.ok:
+        if paid.value is not None:
+            lines.append(Line("recorded_receipts", paid.value))
+        missing = (["no_installments"] if not inst else []) + (["no_receipts"] if not paid.ok else [])
+        return _logged(Calculation("outstanding_balance", UNAVAILABLE, None, lines=lines,
+                                   formula="outstanding_installments", sources=sources,
+                                   warnings=list(dict.fromkeys(missing + warnings)), extra=extra))
+    if any(e.amount is None for e in inst):
+        warnings.append("schedule_entries_without_amount")
+    difference = installments - paid.value
+    value = max(difference, ZERO)
+    if difference < 0:
+        extra["excess"] = -difference
+        warnings.append("receipts_exceed_installments")
+    lines += [Line("recorded_receipts", paid.value, "−"), Line("outstanding", value, "=")]
+    return _logged(Calculation("outstanding_balance", PARTIAL, value, lines=lines, formula="outstanding_installments",
+                               sources=sources, warnings=list(dict.fromkeys(warnings)), extra=extra))
+
+
+def calculate_next_due() -> Calculation:
+    """Next payment: the first installment (in schedule order) that the recorded receipts do not fully cover.
+
+    Receipts are not allocated to installments, so their total is applied to the installments in order (amount +
+    GST each); other charges are left out, as for the outstanding amount. The due date is the one recorded on that
+    installment — never derived from another date — and nothing is called overdue. "partial" while receipts are
+    unverified; when receipts cover every installment, value is zero and extra["entry"] is None."""
+    entries = load_record().payment_schedules
+    inst = [e for e in entries if e.is_installment]
+    if not inst:
+        return _logged(Calculation("next_due", UNAVAILABLE, None, warnings=["no_installments"]))
+    paid = calculate_total_receipts()
+    paid_value = paid.value if paid.ok else ZERO
+    warnings = ["other_charges_excluded"] + [w for w in paid.warnings if w != "no_receipts"]
+    if not paid.ok:
+        warnings.append("no_receipts_counted_as_unpaid")
+    if not ledger_available():
+        warnings.append("no_payment_allocation")
+    cumulative = ZERO
+    for number, e in enumerate(inst, 1):
+        total = (e.amount or ZERO) + (e.gst or ZERO)
+        cumulative += total
+        if cumulative > paid_value:
+            remaining = min(cumulative - paid_value, total)
+            if not e.due_date:
+                warnings.append("next_due_date_not_recorded")
+            lines = [Line("installments_through", cumulative), Line("recorded_receipts", paid_value, "−"),
+                     Line("remaining_on_installment", remaining, "=")]
+            return _logged(Calculation("next_due", PARTIAL, remaining, lines=lines, formula="next_due",
+                                       sources={"payment_schedule": number, **paid.sources},
+                                       warnings=list(dict.fromkeys(warnings)),
+                                       extra={"entry": e, "number": number, "count": len(inst), "installment": total,
+                                              "paid": paid_value, "covered": number - 1}))
+    lines = [Line("installments_through", cumulative), Line("recorded_receipts", paid_value, "−")]
+    return _logged(Calculation("next_due", PARTIAL, ZERO, lines=lines, formula="next_due",
+                               sources={"payment_schedule": len(inst), **paid.sources},
+                               warnings=list(dict.fromkeys(warnings)),
+                               extra={"entry": None, "number": None, "count": len(inst), "installment": None,
+                                      "paid": paid_value, "covered": len(inst)}))
 
 
 def calculate_paid_percentage() -> Calculation:
